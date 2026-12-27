@@ -1,0 +1,12 @@
+# Android / IntelliJ
+*.iml
+.idea/
+.gradle/
+local.properties
+.cxx/
+.externalNativeBuild/
+build/
+captures/
+
+# macOS
+.DS_Store
