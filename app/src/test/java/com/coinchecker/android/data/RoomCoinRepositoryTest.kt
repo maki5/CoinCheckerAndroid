@@ -9,8 +9,6 @@ import com.coinchecker.android.data.local.RoomCoinRepository
 import com.coinchecker.android.data.storage.CoinImageStorage
 import com.coinchecker.android.data.storage.CoinImageStorageException
 import com.coinchecker.android.data.storage.StoredCoinImage
-import com.coinchecker.android.domain.CoinIdentity
-import com.coinchecker.android.domain.CoinSide
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -20,41 +18,31 @@ import org.junit.Test
 
 class RoomCoinRepositoryTest {
     @Test
-    fun `saved coin and image can be read by a new repository instance`() = runBlocking {
+    fun `saved notes and image can be read by a new repository instance`() = runBlocking {
         val dao = FakeCoinDao()
         val storage = FakeCoinImageStorage()
         val repository = repository(dao, storage)
 
         val saved = repository.addCoin(
-            identity = CoinIdentity.create("2", "EUR", "Germany"),
-            side = CoinSide.FRONT,
+            notes = "  Weekend coin  ",
             imageUri = "content://photos/first",
         )
         val afterRestart = repository(dao, storage).getCoin(saved.coin.id)
 
         assertEquals(1, dao.coins.size)
-        assertEquals(saved.coin.identity, afterRestart?.coin?.identity)
+        assertEquals("Weekend coin", saved.coin.notes)
+        assertEquals(saved.coin.notes, afterRestart?.coin?.notes)
         assertEquals(saved.images.single().fileName, afterRestart?.images?.single()?.fileName)
-        assertEquals(CoinSide.FRONT, afterRestart?.images?.single()?.side)
         assertEquals("content://photos/first", storage.temporaryUri)
     }
 
     @Test
-    fun `another side is attached to the same coin identity`() = runBlocking {
-        val dao = FakeCoinDao()
-        val storage = FakeCoinImageStorage()
-        val repository = repository(dao, storage)
-        val identity = CoinIdentity.create("2", "EUR", "Germany")
+    fun `notes are optional`() = runBlocking {
+        val repository = repository(FakeCoinDao(), FakeCoinImageStorage())
 
-        val first = repository.addCoin(identity, CoinSide.FRONT, "content://photos/front")
-        val second = repository.addCoin(identity.copy(notes = "national side"), CoinSide.BACK, "content://photos/back")
+        val saved = repository.addCoin(notes = " ", imageUri = "content://photos/no-notes")
 
-        assertEquals(first.coin.id, second.coin.id)
-        assertEquals(1, dao.coins.size)
-        assertEquals(
-            setOf(CoinSide.FRONT, CoinSide.BACK),
-            second.images.map { it.side }.toSet(),
-        )
+        assertEquals("", saved.coin.notes)
     }
 
     @Test
@@ -65,11 +53,7 @@ class RoomCoinRepositoryTest {
 
         assertThrows(CoinRepositoryException::class.java) {
             runBlocking {
-                repository.addCoin(
-                    CoinIdentity.create("2", "EUR", "Germany"),
-                    CoinSide.FRONT,
-                    "content://photos/broken",
-                )
+                repository.addCoin("Notes", "content://photos/broken")
             }
         }
         assertEquals(1, storage.deletedFiles.size)
@@ -83,11 +67,7 @@ class RoomCoinRepositoryTest {
 
         assertThrows(CoinImageStorageException::class.java) {
             runBlocking {
-                repository.addCoin(
-                    CoinIdentity.create("2", "EUR", "Germany"),
-                    CoinSide.FRONT,
-                    "content://photos/invalid",
-                )
+                repository.addCoin("Notes", "content://photos/invalid")
             }
         }
         assertTrue(dao.coins.isEmpty())
@@ -123,9 +103,6 @@ class RoomCoinRepositoryTest {
             images[id] = image.copy(id = id)
             return id
         }
-
-        override suspend fun findCoinByIdentityKey(identityKey: String): CoinEntity? =
-            coins.values.firstOrNull { it.identityKey == identityKey }
 
         override suspend fun findCoinById(coinId: Long): CoinEntity? = coins[coinId]
 

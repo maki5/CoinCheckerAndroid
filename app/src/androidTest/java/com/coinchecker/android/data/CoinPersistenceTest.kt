@@ -8,8 +8,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.coinchecker.android.data.local.CoinDatabase
 import com.coinchecker.android.data.local.RoomCoinRepository
 import com.coinchecker.android.data.storage.AndroidCoinImageStorage
-import com.coinchecker.android.domain.CoinIdentity
-import com.coinchecker.android.domain.CoinSide
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.runBlocking
@@ -38,8 +36,7 @@ class CoinPersistenceTest {
         try {
             val saved = runBlocking {
                 RoomCoinRepository(database, storage).addCoin(
-                    identity = CoinIdentity.create("2", "EUR", "Germany"),
-                    side = CoinSide.FRONT,
+                    notes = "Weekend coin",
                     imageUri = source.toURI().toString(),
                 )
             }
@@ -51,7 +48,7 @@ class CoinPersistenceTest {
                 RoomCoinRepository(database, storage).getCoin(saved.coin.id)
             }
 
-            assertEquals(saved.coin.identity, restored?.coin?.identity)
+            assertEquals(saved.coin.notes, restored?.coin?.notes)
             assertEquals(saved.images.single().fileName, restored?.images?.single()?.fileName)
             assertTrue(savedImageFile.exists())
         } finally {
@@ -65,6 +62,6 @@ class CoinPersistenceTest {
     private fun openDatabase(context: Context, name: String): CoinDatabase =
         Room.databaseBuilder(context, CoinDatabase::class.java, name)
             .allowMainThreadQueries()
-            .addMigrations(CoinDatabase.MIGRATION_1_2)
+            .addMigrations(CoinDatabase.MIGRATION_1_2, CoinDatabase.MIGRATION_2_3)
             .build()
 }

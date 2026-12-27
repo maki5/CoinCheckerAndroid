@@ -22,7 +22,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +48,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.coinchecker.android.R
-import com.coinchecker.android.domain.CoinSide
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -198,59 +196,11 @@ fun AddCoinScreen(
             }
 
             OutlinedTextField(
-                value = uiState.denomination,
-                onValueChange = viewModel::updateDenomination,
-                label = { Text(text = stringResource(R.string.denomination_label)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = uiState.currency,
-                onValueChange = viewModel::updateCurrency,
-                label = { Text(text = stringResource(R.string.currency_label)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = uiState.country,
-                onValueChange = viewModel::updateCountry,
-                label = { Text(text = stringResource(R.string.country_label)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = uiState.variant,
-                onValueChange = viewModel::updateVariant,
-                label = { Text(text = stringResource(R.string.variant_label)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
                 value = uiState.notes,
                 onValueChange = viewModel::updateNotes,
                 label = { Text(text = stringResource(R.string.notes_label)) },
                 modifier = Modifier.fillMaxWidth(),
             )
-
-            Text(
-                text = stringResource(R.string.coin_side_label),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CoinSide.values().forEach { side ->
-                    FilterChip(
-                        selected = uiState.side == side,
-                        onClick = { viewModel.setSide(side) },
-                        label = {
-                            Text(
-                                text = stringResource(
-                                    if (side == CoinSide.FRONT) R.string.side_front else R.string.side_back,
-                                ),
-                            )
-                        },
-                    )
-                }
-            }
 
             Button(
                 onClick = viewModel::saveCoin,
@@ -267,7 +217,6 @@ fun AddCoinScreen(
 }
 
 private fun AddCoinError.messageResource(): Int = when (this) {
-    AddCoinError.INVALID_METADATA -> R.string.error_invalid_metadata
     AddCoinError.NO_IMAGE -> R.string.error_no_image
     AddCoinError.CAMERA_PERMISSION_DENIED -> R.string.error_camera_permission_denied
     AddCoinError.CAMERA_ERROR -> R.string.error_camera

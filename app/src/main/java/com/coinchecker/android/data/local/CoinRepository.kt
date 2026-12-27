@@ -2,14 +2,11 @@ package com.coinchecker.android.data.local
 
 import androidx.room.withTransaction
 import com.coinchecker.android.data.storage.CoinImageStorage
-import com.coinchecker.android.domain.CoinIdentity
-import com.coinchecker.android.domain.CoinSide
 import com.coinchecker.android.domain.CoinWithImages
 
 interface CoinRepository {
     suspend fun addCoin(
-        identity: CoinIdentity,
-        side: CoinSide,
+        notes: String,
         imageUri: String,
     ): CoinWithImages
 
@@ -48,28 +45,28 @@ class RoomCoinRepository(
     )
 
     override suspend fun addCoin(
-        identity: CoinIdentity,
-        side: CoinSide,
+        notes: String,
         imageUri: String,
     ): CoinWithImages {
-        val validatedIdentity = identity.validated()
+        val validatedNotes = notes.trim()
         val storedImage = storage.save(imageUri)
         var transactionCompleted = false
 
         try {
             val result = transactionRunner.run {
-                val existingCoin = dao.findCoinByIdentityKey(validatedIdentity.identityKey)
-                val coinId = existingCoin?.id
-                    ?: dao.insertCoin(validatedIdentity.toEntity(clock()))
-                val createdAt = clock()
+                val coinId = dao.insertCoin(
+                    CoinEntity(
+                        notes = validatedNotes,
+                        createdAt = clock(),
+                    ),
+                )
                 dao.insertCoinImage(
                     CoinImageEntity(
                         coinId = coinId,
                         fileName = storedImage.fileName,
-                        side = side.wireValue,
                         width = storedImage.width,
                         height = storedImage.height,
-                        createdAt = createdAt,
+                        createdAt = clock(),
                     ),
                 )
                 toCoinWithImages(coinId)

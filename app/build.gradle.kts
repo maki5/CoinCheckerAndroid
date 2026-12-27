@@ -36,6 +36,10 @@ android {
         arg("room.incremental", "true")
     }
 
+    sourceSets {
+        getByName("androidTest").assets.srcDir("schemas")
+    }
+
     composeOptions {
         kotlinCompilerExtensionVersion = libs.versions.composeCompiler.get()
     }
@@ -80,4 +84,5 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.room.testing)
 }

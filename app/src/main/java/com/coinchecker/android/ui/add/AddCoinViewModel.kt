@@ -10,8 +10,6 @@ import com.coinchecker.android.data.local.CoinRepositoryException
 import com.coinchecker.android.data.local.RoomCoinRepository
 import com.coinchecker.android.data.storage.AndroidCoinImageStorage
 import com.coinchecker.android.data.storage.CoinImageStorageException
-import com.coinchecker.android.domain.CoinIdentity
-import com.coinchecker.android.domain.CoinSide
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +18,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class AddCoinError {
-    INVALID_METADATA,
     NO_IMAGE,
     CAMERA_PERMISSION_DENIED,
     CAMERA_ERROR,
@@ -29,12 +26,7 @@ enum class AddCoinError {
 }
 
 data class AddCoinUiState(
-    val denomination: String = "2",
-    val currency: String = "EUR",
-    val country: String = "",
-    val variant: String = "",
     val notes: String = "",
-    val side: CoinSide = CoinSide.FRONT,
     val selectedImageUri: String? = null,
     val isCameraVisible: Boolean = false,
     val isSaving: Boolean = false,
@@ -48,17 +40,9 @@ class AddCoinViewModel(
     private val _uiState = MutableStateFlow(AddCoinUiState())
     val uiState: StateFlow<AddCoinUiState> = _uiState.asStateFlow()
 
-    fun updateDenomination(value: String) = updateMetadata { it.copy(denomination = value) }
-
-    fun updateCurrency(value: String) = updateMetadata { it.copy(currency = value) }
-
-    fun updateCountry(value: String) = updateMetadata { it.copy(country = value) }
-
-    fun updateVariant(value: String) = updateMetadata { it.copy(variant = value) }
-
-    fun updateNotes(value: String) = updateMetadata { it.copy(notes = value) }
-
-    fun setSide(side: CoinSide) = updateMetadata { it.copy(side = side) }
+    fun updateNotes(value: String) {
+        _uiState.update { it.copy(notes = value, error = null, isSaved = false) }
+    }
 
     fun selectImage(uri: String?) {
         if (uri.isNullOrBlank()) return
@@ -106,23 +90,10 @@ class AddCoinViewModel(
             return
         }
 
-        val identity = try {
-            CoinIdentity.create(
-                denomination = snapshot.denomination,
-                currency = snapshot.currency,
-                country = snapshot.country,
-                variant = snapshot.variant,
-                notes = snapshot.notes,
-            )
-        } catch (_: IllegalArgumentException) {
-            _uiState.update { it.copy(error = AddCoinError.INVALID_METADATA) }
-            return
-        }
-
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, error = null) }
             try {
-                repository.addCoin(identity, snapshot.side, imageUri)
+                repository.addCoin(snapshot.notes, imageUri)
                 _uiState.update { it.copy(isSaving = false, isSaved = true) }
             } catch (exception: CancellationException) {
                 _uiState.update { it.copy(isSaving = false) }
@@ -140,12 +111,6 @@ class AddCoinViewModel(
                     it.copy(isSaving = false, error = AddCoinError.SAVE_FAILED)
                 }
             }
-        }
-    }
-
-    private fun updateMetadata(transform: (AddCoinUiState) -> AddCoinUiState) {
-        _uiState.update { state ->
-            transform(state).copy(error = null, isSaved = false)
         }
     }
 }

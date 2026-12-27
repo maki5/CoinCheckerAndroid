@@ -18,16 +18,8 @@
     <string name="remove_photo">Remove photo</string>
     <string name="selected_photo_description">Selected coin photo preview</string>
     <string name="photo_placeholder">Add a photo to get started</string>
-    <string name="denomination_label">Denomination</string>
-    <string name="currency_label">Currency</string>
-    <string name="country_label">Country / national design</string>
-    <string name="variant_label">Series / variant (optional)</string>
     <string name="notes_label">Notes (optional)</string>
-    <string name="coin_side_label">Photo side</string>
-    <string name="side_front">Front</string>
-    <string name="side_back">Back</string>
     <string name="save_coin">Save coin</string>
-    <string name="error_invalid_metadata">Enter a denomination, currency, and country or national design.</string>
     <string name="error_no_image">Add a photo before saving the coin.</string>
     <string name="error_camera_permission_denied">Camera permission was denied. You can still choose a photo from files.</string>
     <string name="error_camera">The camera could not capture a photo. Try again or choose from files.</string>
@@ -35,7 +27,7 @@
     <string name="error_save">The coin could not be saved. Your photo is still selected; try again.</string>
     <string name="error_collection">Your saved coins could not be loaded. Try again.</string>
     <string name="retry">Retry</string>
-    <string name="coin_summary">%1$s %2$s · %3$s</string>
+    <string name="coin_default_title">Coin</string>
     <string name="coin_thumbnail_description">Coin photo thumbnail</string>
     <plurals name="coin_photo_count">
         <item quantity="one">%d photo</item>

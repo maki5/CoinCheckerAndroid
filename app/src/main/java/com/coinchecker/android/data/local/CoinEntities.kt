@@ -7,19 +7,11 @@ import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "coins",
-    indices = [
-        Index(value = ["identityKey"], unique = true),
-        Index(value = ["createdAt"]),
-    ],
+    indices = [Index(value = ["createdAt"])],
 )
 data class CoinEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
-    val identityKey: String,
-    val denomination: String,
-    val currency: String,
-    val country: String,
-    val variant: String,
     val notes: String,
     val createdAt: Long,
 )
@@ -41,7 +33,6 @@ data class CoinImageEntity(
     val id: Long = 0,
     val coinId: Long,
     val fileName: String,
-    val side: String,
     val width: Int,
     val height: Int,
     val createdAt: Long,

@@ -12,9 +12,6 @@ interface CoinDao {
     @Insert
     suspend fun insertCoinImage(image: CoinImageEntity): Long
 
-    @Query("SELECT * FROM coins WHERE identityKey = :identityKey LIMIT 1")
-    suspend fun findCoinByIdentityKey(identityKey: String): CoinEntity?
-
     @Query("SELECT * FROM coins WHERE id = :coinId")
     suspend fun findCoinById(coinId: Long): CoinEntity?
 

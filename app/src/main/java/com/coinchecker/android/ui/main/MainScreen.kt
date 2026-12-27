@@ -184,14 +184,13 @@ private fun SavedCoinRow(
             Box(modifier = Modifier.size(72.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val identity = coinWithImages.coin.identity
+            val notes = coinWithImages.coin.notes
             Text(
-                text = stringResource(
-                    R.string.coin_summary,
-                    identity.denomination,
-                    identity.currency,
-                    identity.country,
-                ),
+                text = if (notes.isBlank()) {
+                    stringResource(R.string.coin_default_title)
+                } else {
+                    notes
+                },
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
