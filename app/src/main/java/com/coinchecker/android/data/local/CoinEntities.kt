@@ -1,0 +1,39 @@
+package com.coinchecker.android.data.local
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(
+    tableName = "coins",
+    indices = [Index(value = ["createdAt"])],
+)
+data class CoinEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val notes: String,
+    val createdAt: Long,
+)
+
+@Entity(
+    tableName = "coin_images",
+    foreignKeys = [
+        ForeignKey(
+            entity = CoinEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["coinId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["coinId"])],
+)
+data class CoinImageEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val coinId: Long,
+    val fileName: String,
+    val width: Int,
+    val height: Int,
+    val createdAt: Long,
+)

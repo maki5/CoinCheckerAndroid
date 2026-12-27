@@ -1,14 +1,12 @@
 # CoinCheckerAndroid
 
-An Android app for building a local coin collection from photos and preventing the same coin from being added twice.
+An Android app for building a local coin collection from photos and optional notes.
 
 ## Scope
 
 - Take photos with the camera or choose existing photos.
-- Store coin photos and metadata locally.
-- Distinguish coin identities by denomination, country/national design, and coin side.
-- Review possible duplicate coins before adding another photo.
-- Browse all coins, unique coins, and coins with similar or duplicate photos.
+- Store coin photos and optional notes locally.
+- Browse saved coin photos and notes.
 
 ## Development
 
@@ -68,9 +66,12 @@ Dependencies are managed via the version catalog in `gradle/libs.versions.toml`.
 app/src/main/java/com/coinchecker/android/
 ├── MainActivity.kt        # launcher activity hosting Compose content
 ├── ui/
-│   ├── main/              # placeholder main screen + MainViewModel
+│   ├── add/               # camera/photo-picker flow and add-coin form
+│   ├── main/              # saved-coin summaries + MainViewModel
 │   ├── navigation/        # Compose NavHost
 │   └── theme/             # Material 3 color/typography theme
-├── domain/                # business logic (reserved for later issues)
-└── data/                  # persistence/network (reserved for later issues)
+├── domain/                # coin and photo models
+└── data/
+    ├── local/             # Room entities, DAO, repository, and migrations
+    └── storage/           # app-private image processing and storage
 ```
