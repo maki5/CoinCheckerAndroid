@@ -13,6 +13,7 @@ data class CoinImage(
     val width: Int,
     val height: Int,
     val createdAt: Long,
+    val visualGroupId: Long? = null,
 )
 
 data class CoinWithImages(

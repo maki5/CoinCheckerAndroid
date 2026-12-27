@@ -75,3 +75,20 @@ app/src/main/java/com/coinchecker/android/
     ├── local/             # Room entities, DAO, repository, and migrations
     └── storage/           # app-private image processing and storage
 ```
+
+### Image matching
+
+Issue #7 uses image content only; it does not use denomination, currency, country, variant, or other coin metadata. The matcher compares the same visible coin design and side using OpenCV 4.12 ORB features, BFMatcher ratio matching, and RANSAC homography verification. A 64-bit average-hash fast path is available but disabled by default so it cannot reject a different-angle candidate.
+
+Room schema v4 stores cached ORB features, pairwise visual-match edges, and an optional visual group on each image. Saving a photo enqueues background feature extraction and matching. New images are compared with one representative per existing visual group; stored edges and group membership can then be used to find related images without running the matcher again. Deleting a representative promotes a surviving group member; the startup backfill also repairs any leftover ghost group references.
+
+The matcher identifies a visible design, not a unique physical coin. Opposite sides are intentionally not linked automatically. Thresholds in `MatchThresholds` need validation with real captures, especially for occlusion, heavy perspective changes, and images containing multiple coins.
+
+OpenCV is resolved from Maven Central as `org.opencv:opencv:4.12.0`; its native libraries are bundled in the AAR. Instrumentation fixtures and their attribution are in `app/src/androidTest/assets/coin_samples/`.
+
+Run the focused on-device matching tests with:
+
+```sh
+./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.coinchecker.android.data.CoinMatchingEngineTest
+```

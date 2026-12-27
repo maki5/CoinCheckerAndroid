@@ -99,6 +99,13 @@ class ImageMatcher {
                 reason = "One of the images has no ORB features to match",
             )
         }
+        if (query.descriptorRows < 2 || candidate.descriptorRows < 2) {
+            return MatchResult(
+                status = MatchStatus.INSUFFICIENT_DATA,
+                perceptualHashDistance = hashDistance,
+                reason = "At least two descriptors per image are required for ratio matching",
+            )
+        }
         if (query.descriptorCols != candidate.descriptorCols) {
             throw ImageMatchingException(
                 "Descriptor size mismatch between query (${query.descriptorCols}) " +

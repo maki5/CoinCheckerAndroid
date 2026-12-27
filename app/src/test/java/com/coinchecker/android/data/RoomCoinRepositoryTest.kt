@@ -3,6 +3,7 @@ package com.coinchecker.android.data
 import com.coinchecker.android.data.local.CoinDao
 import com.coinchecker.android.data.local.CoinEntity
 import com.coinchecker.android.data.local.CoinImageEntity
+import com.coinchecker.android.data.local.CoinImageIndexer
 import com.coinchecker.android.data.local.CoinRepositoryException
 import com.coinchecker.android.data.local.CoinTransactionRunner
 import com.coinchecker.android.data.local.RoomCoinRepository
@@ -129,11 +130,37 @@ class RoomCoinRepositoryTest {
         assertNull(repository.getCoin(saved.coin.id))
     }
 
-    private fun repository(dao: CoinDao, storage: CoinImageStorage) = RoomCoinRepository(
+    @Test
+    fun `saved and deleted images notify the visual indexer`() = runBlocking {
+        val indexer = FakeCoinImageIndexer()
+        val repository = repository(FakeCoinDao(), FakeCoinImageStorage(), indexer)
+        val saved = repository.addCoin("First", "content://photos/first")
+
+        assertEquals(listOf(saved.images.single().id), indexer.enqueuedImageIds)
+        assertTrue(repository.deleteCoin(saved.coin.id))
+        assertEquals(listOf(saved.images.single().id), indexer.deletedImageIds)
+    }
+
+    @Test
+    fun `indexer failure does not undo a committed deletion`() = runBlocking {
+        val indexer = FakeCoinImageIndexer().apply { failOnDelete = true }
+        val repository = repository(FakeCoinDao(), FakeCoinImageStorage(), indexer)
+        val saved = repository.addCoin("First", "content://photos/first")
+
+        assertTrue(repository.deleteCoin(saved.coin.id))
+        assertNull(repository.getCoin(saved.coin.id))
+    }
+
+    private fun repository(
+        dao: CoinDao,
+        storage: CoinImageStorage,
+        imageIndexer: CoinImageIndexer? = null,
+    ) = RoomCoinRepository(
         dao = dao,
         storage = storage,
         transactionRunner = DirectTransactionRunner(),
         clock = { 1_000L },
+        imageIndexer = imageIndexer,
     )
 
     private class DirectTransactionRunner : CoinTransactionRunner {
@@ -186,6 +213,21 @@ class RoomCoinRepositoryTest {
         override suspend fun findImagesForCoin(coinId: Long): List<CoinImageEntity> =
             images.values.filter { it.coinId == coinId }
                 .sortedWith(compareBy<CoinImageEntity> { it.createdAt }.thenBy { it.id })
+    }
+
+    private class FakeCoinImageIndexer : CoinImageIndexer {
+        val enqueuedImageIds = mutableListOf<Long>()
+        val deletedImageIds = mutableListOf<Long>()
+        var failOnDelete = false
+
+        override fun enqueueImage(imageId: Long) {
+            enqueuedImageIds += imageId
+        }
+
+        override suspend fun onImagesDeleted(images: List<CoinImageEntity>) {
+            if (failOnDelete) throw IllegalStateException("indexer failed")
+            deletedImageIds += images.map { it.id }
+        }
     }
 
     private class FakeCoinImageStorage : CoinImageStorage {

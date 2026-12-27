@@ -82,7 +82,7 @@ class CoinCollectionPersistenceTest {
     private fun openDatabase(context: Context, name: String): CoinDatabase =
         Room.databaseBuilder(context, CoinDatabase::class.java, name)
             .allowMainThreadQueries()
-            .addMigrations(CoinDatabase.MIGRATION_1_2, CoinDatabase.MIGRATION_2_3)
+            .addMigrations(CoinDatabase.MIGRATION_1_2, CoinDatabase.MIGRATION_2_3, CoinDatabase.MIGRATION_3_4)
             .build()
 
     private companion object {
