@@ -50,4 +50,10 @@
     <string name="error_coin_load">This coin could not be loaded. Try again.</string>
     <string name="error_save_notes">The notes could not be saved. Try again.</string>
     <string name="error_delete_coin">The coin could not be deleted. Try again.</string>
+    <string name="matching_in_progress">Comparing this photo with your collection…</string>
+    <string name="matching_no_results">No similar coin photos found.</string>
+    <string name="matching_results_title">Possible similar coin photos</string>
+    <string name="matching_candidate">Photo #%1$d — %2$d%% similar</string>
+    <string name="matching_failed">Photo comparison could not be completed. The coin was saved.</string>
+    <string name="back_to_collection">Back to collection</string>
 </resources>

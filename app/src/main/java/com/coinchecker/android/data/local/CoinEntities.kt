@@ -26,7 +26,7 @@ data class CoinEntity(
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index(value = ["coinId"])],
+    indices = [Index(value = ["coinId"]), Index(value = ["visualGroupId"])],
 )
 data class CoinImageEntity(
     @PrimaryKey(autoGenerate = true)
@@ -36,4 +36,5 @@ data class CoinImageEntity(
     val width: Int,
     val height: Int,
     val createdAt: Long,
+    val visualGroupId: Long? = null,
 )

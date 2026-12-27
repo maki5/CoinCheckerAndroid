@@ -16,4 +16,5 @@ fun CoinImageEntity.toDomain(): CoinImage = CoinImage(
     width = width,
     height = height,
     createdAt = createdAt,
+    visualGroupId = visualGroupId,
 )

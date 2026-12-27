@@ -60,6 +60,57 @@ class CoinDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migrationFromV3AddsVisualMatchingSchema() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(DATABASE_NAME)
+        val oldDatabase = migrationHelper.createDatabase(DATABASE_NAME, 3)
+        oldDatabase.execSQL("INSERT INTO `coins` (`id`, `notes`, `createdAt`) VALUES (1, 'Legacy', 123)")
+        oldDatabase.execSQL(
+            "INSERT INTO `coin_images` (`id`, `coinId`, `fileName`, `width`, `height`, `createdAt`) " +
+                "VALUES (1, 1, 'legacy.jpg', 640, 480, 124)",
+        )
+        oldDatabase.close()
+
+        val migratedDatabase = migrationHelper.runMigrationsAndValidate(
+            DATABASE_NAME,
+            4,
+            true,
+            CoinDatabase.MIGRATION_3_4,
+        )
+        try {
+            migratedDatabase.query("SELECT `visualGroupId` FROM `coin_images` WHERE `id` = 1").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertTrue(cursor.isNull(0))
+            }
+            migratedDatabase.query(
+                "SELECT `name` FROM `sqlite_master` WHERE `type` = 'table' " +
+                    "AND `name` IN ('visual_match_edges', 'image_features')",
+            ).use { cursor ->
+                assertEquals(2, cursor.count)
+            }
+
+            migratedDatabase.execSQL("INSERT INTO `coins` (`id`, `notes`, `createdAt`) VALUES (2, 'New', 125)")
+            migratedDatabase.execSQL(
+                "INSERT INTO `coin_images` (`id`, `coinId`, `fileName`, `width`, `height`, `createdAt`) " +
+                    "VALUES (2, 2, 'new.jpg', 640, 480, 126)",
+            )
+            migratedDatabase.execSQL(
+                "INSERT INTO `visual_match_edges` " +
+                    "(`sourceImageId`, `targetImageId`, `score`, `method`, `createdAt`) " +
+                    "VALUES (1, 2, 0.9, 'ORB_RANSAC', 127)",
+            )
+            assertString(
+                migratedDatabase,
+                "SELECT `method` FROM `visual_match_edges` WHERE `sourceImageId` = 1",
+                "ORB_RANSAC",
+            )
+        } finally {
+            migrationHelper.closeWhenFinished(migratedDatabase)
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
     private fun assertString(database: SupportSQLiteDatabase, query: String, expected: String) {
         database.query(query).use { cursor ->
             assertTrue(cursor.moveToFirst())

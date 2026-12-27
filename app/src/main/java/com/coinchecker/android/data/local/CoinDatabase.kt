@@ -8,12 +8,18 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [CoinEntity::class, CoinImageEntity::class],
-    version = 3,
+    entities = [
+        CoinEntity::class,
+        CoinImageEntity::class,
+        VisualMatchEdgeEntity::class,
+        ImageFeatureEntity::class,
+    ],
+    version = 4,
     exportSchema = true,
 )
 abstract class CoinDatabase : RoomDatabase() {
     abstract fun coinDao(): CoinDao
+    abstract fun visualMatchDao(): VisualMatchDao
 
     companion object {
         private const val DATABASE_NAME = "coin_checker.db"
@@ -49,6 +55,47 @@ abstract class CoinDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `coin_images` ADD COLUMN `visualGroupId` INTEGER")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_coin_images_visualGroupId` ON `coin_images` (`visualGroupId`)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `visual_match_edges` (" +
+                        "`sourceImageId` INTEGER NOT NULL, " +
+                        "`targetImageId` INTEGER NOT NULL, " +
+                        "`score` REAL NOT NULL, " +
+                        "`method` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`sourceImageId`, `targetImageId`), " +
+                        "FOREIGN KEY(`sourceImageId`) REFERENCES `coin_images`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                        "FOREIGN KEY(`targetImageId`) REFERENCES `coin_images`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_visual_match_edges_targetImageId` ON `visual_match_edges` (`targetImageId`)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `image_features` (" +
+                        "`imageId` INTEGER NOT NULL, " +
+                        "`algorithmVersion` INTEGER NOT NULL, " +
+                        "`imageWidth` INTEGER NOT NULL, " +
+                        "`imageHeight` INTEGER NOT NULL, " +
+                        "`keypointsBlob` BLOB NOT NULL, " +
+                        "`descriptorBytes` BLOB NOT NULL, " +
+                        "`descriptorRows` INTEGER NOT NULL, " +
+                        "`descriptorCols` INTEGER NOT NULL, " +
+                        "`perceptualHash` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`imageId`), " +
+                        "FOREIGN KEY(`imageId`) REFERENCES `coin_images`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_image_features_algorithmVersion` ON `image_features` (`algorithmVersion`)",
+                )
+            }
+        }
+
         @Volatile
         private var instance: CoinDatabase? = null
 
@@ -57,7 +104,7 @@ abstract class CoinDatabase : RoomDatabase() {
                 context.applicationContext,
                 CoinDatabase::class.java,
                 DATABASE_NAME,
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
         }
     }
 }

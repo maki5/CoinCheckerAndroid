@@ -74,6 +74,7 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     // AndroidX Test requires tracing 1.1.0; keep the app runtime version aligned.
     implementation(libs.androidx.tracing)
+    implementation(libs.opencv)
 
     ksp(libs.androidx.room.compiler)
 

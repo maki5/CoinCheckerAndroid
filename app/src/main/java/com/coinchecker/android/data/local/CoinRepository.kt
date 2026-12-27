@@ -46,14 +46,17 @@ class RoomCoinRepository(
     private val storage: CoinImageStorage,
     private val transactionRunner: CoinTransactionRunner,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    private val imageIndexer: CoinImageIndexer? = null,
 ) : CoinRepository {
     constructor(
         database: CoinDatabase,
         storage: CoinImageStorage,
+        imageIndexer: CoinImageIndexer? = null,
     ) : this(
         dao = database.coinDao(),
         storage = storage,
         transactionRunner = RoomCoinTransactionRunner(database),
+        imageIndexer = imageIndexer,
     )
 
     override suspend fun addCoin(
@@ -63,6 +66,7 @@ class RoomCoinRepository(
         val validatedNotes = notes.trim()
         val storedImage = storage.save(imageUri)
         var transactionCompleted = false
+        var savedImageId: Long? = null
 
         try {
             val result = transactionRunner.run {
@@ -72,7 +76,7 @@ class RoomCoinRepository(
                         createdAt = clock(),
                     ),
                 )
-                dao.insertCoinImage(
+                savedImageId = dao.insertCoinImage(
                     CoinImageEntity(
                         coinId = coinId,
                         fileName = storedImage.fileName,
@@ -85,6 +89,15 @@ class RoomCoinRepository(
                     ?: throw CoinRepositoryException("Saved coin could not be read")
             }
             transactionCompleted = true
+            savedImageId?.let { imageId ->
+                try {
+                    imageIndexer?.enqueueImage(imageId)
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (_: Exception) {
+                    // A committed coin must remain saved when visual indexing cannot start.
+                }
+            }
             deleteTemporaryImage(imageUri)
             return result
         } catch (exception: CancellationException) {
@@ -155,6 +168,14 @@ class RoomCoinRepository(
             if (exception is CoinRepositoryException) throw exception
             throw CoinRepositoryException("Could not delete coin", exception)
         } ?: return false
+
+        try {
+            imageIndexer?.onImagesDeleted(deletedImages)
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (_: Exception) {
+            // Visual index maintenance is best-effort and must not undo a committed deletion.
+        }
 
         // The metadata transaction is committed first so a cleanup failure cannot leave
         // a deleted coin with broken image references. Orphaned files are best-effort cleanup.

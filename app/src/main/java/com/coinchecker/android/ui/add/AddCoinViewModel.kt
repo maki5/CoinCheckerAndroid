@@ -8,6 +8,9 @@ import com.coinchecker.android.data.local.CoinDatabase
 import com.coinchecker.android.data.local.CoinRepository
 import com.coinchecker.android.data.local.CoinRepositoryException
 import com.coinchecker.android.data.local.RoomCoinRepository
+import com.coinchecker.android.data.matching.CoinMatchingServiceApi
+import com.coinchecker.android.data.matching.CoinMatchingServiceProvider
+import com.coinchecker.android.data.matching.StoredVisualMatch
 import com.coinchecker.android.data.storage.AndroidCoinImageStorage
 import com.coinchecker.android.data.storage.CoinImageStorageException
 import kotlinx.coroutines.CancellationException
@@ -25,43 +28,54 @@ enum class AddCoinError {
     SAVE_FAILED,
 }
 
+enum class MatchingUiStatus {
+    IDLE,
+    IN_PROGRESS,
+    COMPLETED,
+    FAILED,
+}
+
 data class AddCoinUiState(
     val notes: String = "",
     val selectedImageUri: String? = null,
     val isCameraVisible: Boolean = false,
     val isSaving: Boolean = false,
     val isSaved: Boolean = false,
+    val matchStatus: MatchingUiStatus = MatchingUiStatus.IDLE,
+    val matches: List<StoredVisualMatch> = emptyList(),
     val error: AddCoinError? = null,
 )
 
 class AddCoinViewModel(
     private val repository: CoinRepository,
+    private val matchingService: CoinMatchingServiceApi? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AddCoinUiState())
     val uiState: StateFlow<AddCoinUiState> = _uiState.asStateFlow()
 
     fun updateNotes(value: String) {
-        _uiState.update { it.copy(notes = value, error = null, isSaved = false) }
+        _uiState.update { it.clearSavedResult().copy(notes = value, error = null) }
     }
 
     fun selectImage(uri: String?) {
         if (uri.isNullOrBlank()) return
         _uiState.update {
-            it.copy(
+            it.clearSavedResult().copy(
                 selectedImageUri = uri,
                 isCameraVisible = false,
-                isSaved = false,
                 error = null,
             )
         }
     }
 
     fun clearImage() {
-        _uiState.update { it.copy(selectedImageUri = null, error = null, isSaved = false) }
+        _uiState.update {
+            it.clearSavedResult().copy(selectedImageUri = null, error = null)
+        }
     }
 
     fun showCamera() {
-        _uiState.update { it.copy(isCameraVisible = true, error = null, isSaved = false) }
+        _uiState.update { it.clearSavedResult().copy(isCameraVisible = true, error = null) }
     }
 
     fun hideCamera() {
@@ -91,10 +105,37 @@ class AddCoinViewModel(
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isSaving = true, error = null) }
+            _uiState.update {
+                it.copy(isSaving = true, error = null, matchStatus = MatchingUiStatus.IDLE, matches = emptyList())
+            }
             try {
-                repository.addCoin(snapshot.notes, imageUri)
-                _uiState.update { it.copy(isSaving = false, isSaved = true) }
+                val saved = repository.addCoin(snapshot.notes, imageUri)
+                val service = matchingService
+                val imageId = saved.images.singleOrNull()?.id
+                _uiState.update {
+                    it.copy(
+                        isSaving = false,
+                        isSaved = true,
+                        matchStatus = if (service != null && imageId != null) {
+                            MatchingUiStatus.IN_PROGRESS
+                        } else {
+                            MatchingUiStatus.IDLE
+                        },
+                    )
+                }
+
+                if (service != null && imageId != null) {
+                    try {
+                        val matches = service.matchAsync(imageId).await()
+                        _uiState.update {
+                            it.copy(matchStatus = MatchingUiStatus.COMPLETED, matches = matches)
+                        }
+                    } catch (exception: CancellationException) {
+                        throw exception
+                    } catch (_: Exception) {
+                        _uiState.update { it.copy(matchStatus = MatchingUiStatus.FAILED) }
+                    }
+                }
             } catch (exception: CancellationException) {
                 _uiState.update { it.copy(isSaving = false) }
                 throw exception
@@ -113,6 +154,12 @@ class AddCoinViewModel(
             }
         }
     }
+
+    private fun AddCoinUiState.clearSavedResult() = copy(
+        isSaved = false,
+        matchStatus = MatchingUiStatus.IDLE,
+        matches = emptyList(),
+    )
 }
 
 class AddCoinViewModelFactory(
@@ -129,6 +176,7 @@ class AddCoinViewModelFactory(
             database = database,
             storage = AndroidCoinImageStorage(appContext),
         )
-        return AddCoinViewModel(repository) as T
+        val matchingService = CoinMatchingServiceProvider.getInstance(appContext)
+        return AddCoinViewModel(repository, matchingService) as T
     }
 }

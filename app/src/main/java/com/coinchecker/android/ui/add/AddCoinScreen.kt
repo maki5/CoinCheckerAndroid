@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -32,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,9 +45,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import kotlin.math.roundToInt
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.coinchecker.android.R
+import com.coinchecker.android.data.matching.StoredVisualMatch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,10 +92,6 @@ fun AddCoinScreen(
 
     BackHandler(enabled = uiState.isCameraVisible) {
         viewModel.hideCamera()
-    }
-
-    LaunchedEffect(uiState.isSaved) {
-        if (uiState.isSaved) onSaved()
     }
 
     Scaffold(
@@ -206,13 +204,75 @@ fun AddCoinScreen(
 
             Button(
                 onClick = viewModel::saveCoin,
-                enabled = !uiState.isSaving,
+                enabled = !uiState.isSaving && !uiState.isSaved,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(text = stringResource(R.string.save_coin))
             }
             if (uiState.isSaving) {
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+            }
+
+            MatchingResults(
+                status = uiState.matchStatus,
+                matches = uiState.matches,
+            )
+            if (uiState.isSaved && uiState.matchStatus != MatchingUiStatus.IN_PROGRESS) {
+                Button(
+                    onClick = onSaved,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = stringResource(R.string.back_to_collection))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchingResults(
+    status: MatchingUiStatus,
+    matches: List<StoredVisualMatch>,
+) {
+    when (status) {
+        MatchingUiStatus.IDLE -> Unit
+        MatchingUiStatus.IN_PROGRESS -> {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp,
+                )
+                Text(text = stringResource(R.string.matching_in_progress))
+            }
+        }
+        MatchingUiStatus.FAILED -> {
+            Text(
+                text = stringResource(R.string.matching_failed),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        MatchingUiStatus.COMPLETED -> {
+            if (matches.isEmpty()) {
+                Text(text = stringResource(R.string.matching_no_results))
+            } else {
+                Text(
+                    text = stringResource(R.string.matching_results_title),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                matches.forEach { match ->
+                    Text(
+                        text = stringResource(
+                            R.string.matching_candidate,
+                            match.imageId,
+                            (match.score * 100).roundToInt(),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
     }

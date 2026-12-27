@@ -1,0 +1,24 @@
+CoinChecker sample images
+Source: Wikimedia Commons
+
+germany-2-euro.jpg
+  Source: https://commons.wikimedia.org/wiki/File%3A2_euro_de.jpg
+  Artist: TeodS
+  License: CC0
+  Original: https://upload.wikimedia.org/wikipedia/commons/f/fe/2_euro_de.jpg
+
+spain-2-euro.jpg
+  Source: https://commons.wikimedia.org/wiki/File%3A2_euro_es.jpg
+  Artist: TeodS
+  License: CC0
+  Original: https://upload.wikimedia.org/wikipedia/commons/c/c0/2_euro_es.jpg
+
+uk-1-pound.jpg
+  Source: https://commons.wikimedia.org/wiki/File%3AOnePoundCoin-P1010041.jpg
+  Artist: Tkbwikmed
+  License: CC0
+  Original: https://upload.wikimedia.org/wikipedia/commons/c/c1/OnePoundCoin-P1010041.jpg
+
+germany-2-euro-variant.jpg
+  Derived test fixture from germany-2-euro.jpg (CC0): rotated, cropped, resized,
+  and slightly adjusted for brightness/contrast to exercise visual matching.
