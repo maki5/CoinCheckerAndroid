@@ -24,6 +24,8 @@ import androidx.navigation.compose.rememberNavController
 import com.coinchecker.android.R
 import com.coinchecker.android.ui.add.AddCoinScreen
 import com.coinchecker.android.ui.main.MainScreen
+import com.coinchecker.android.ui.main.MainViewModel
+import com.coinchecker.android.ui.main.MainViewModelFactory
 import com.coinchecker.android.ui.welcome.WelcomeScreen
 import com.coinchecker.android.ui.welcome.WelcomeViewModel
 import com.coinchecker.android.ui.welcome.WelcomeViewModelFactory
@@ -106,14 +108,21 @@ fun CoinCheckerNavHost(
                 )
             }
             composable(Routes.MAIN) {
+                val mainViewModel: MainViewModel = viewModel(
+                    factory = MainViewModelFactory(context),
+                )
                 MainScreen(
+                    viewModel = mainViewModel,
                     onAddCoinClick = {
                         navController.navigate(Routes.ADD_COIN) { launchSingleTop = true }
                     },
                 )
             }
             composable(Routes.ADD_COIN) {
-                AddCoinScreen(onBack = { navController.popBackStack() })
+                AddCoinScreen(
+                    onBack = { navController.popBackStack() },
+                    onSaved = { navController.popBackStack() },
+                )
             }
         }
     }

@@ -68,9 +68,12 @@ Dependencies are managed via the version catalog in `gradle/libs.versions.toml`.
 app/src/main/java/com/coinchecker/android/
 ├── MainActivity.kt        # launcher activity hosting Compose content
 ├── ui/
-│   ├── main/              # placeholder main screen + MainViewModel
+│   ├── add/               # camera/photo-picker flow and add-coin form
+│   ├── main/              # saved-coin summaries + MainViewModel
 │   ├── navigation/        # Compose NavHost
 │   └── theme/             # Material 3 color/typography theme
-├── domain/                # business logic (reserved for later issues)
-└── data/                  # persistence/network (reserved for later issues)
+├── domain/                # coin identity, side, and collection models
+└── data/
+    ├── local/             # Room entities, DAO, repository, and migrations
+    └── storage/           # app-private image processing and storage
 ```
