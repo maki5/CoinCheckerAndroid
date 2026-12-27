@@ -1,24 +1,120 @@
 package com.coinchecker.android.ui.navigation
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.coinchecker.android.R
+import com.coinchecker.android.ui.add.AddCoinScreen
 import com.coinchecker.android.ui.main.MainScreen
+import com.coinchecker.android.ui.welcome.WelcomeScreen
+import com.coinchecker.android.ui.welcome.WelcomeViewModel
+import com.coinchecker.android.ui.welcome.WelcomeViewModelFactory
 
 object Routes {
+    const val WELCOME = "welcome"
     const val MAIN = "main"
+    const val ADD_COIN = "add_coin"
 }
 
 @Composable
 fun CoinCheckerNavHost(
     navController: NavHostController = rememberNavController(),
 ) {
-    NavHost(
-        navController = navController,
-        startDestination = Routes.MAIN,
-    ) {
-        composable(Routes.MAIN) { MainScreen() }
+    val context = LocalContext.current
+    val welcomeViewModel: WelcomeViewModel = viewModel(
+        factory = WelcomeViewModelFactory(context),
+    )
+    val isWelcomeCompleted by welcomeViewModel.isWelcomeCompleted.collectAsState()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val showBottomBar = currentRoute == Routes.MAIN || currentRoute == Routes.ADD_COIN
+
+    val onWelcomeCompleted: () -> Unit = {
+        welcomeViewModel.completeWelcome()
+        navController.navigate(Routes.MAIN) {
+            popUpTo(Routes.WELCOME) { inclusive = true }
+        }
+    }
+
+    val onNavigate: (String) -> Unit = { route ->
+        if (route != currentRoute) {
+            navController.navigate(route) {
+                popUpTo(Routes.MAIN) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
+    Scaffold(
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = currentRoute == Routes.MAIN,
+                        onClick = { onNavigate(Routes.MAIN) },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.List,
+                                contentDescription = stringResource(R.string.collection_navigation_label),
+                            )
+                        },
+                        label = { Text(text = stringResource(R.string.collection_navigation_label)) },
+                    )
+                    NavigationBarItem(
+                        selected = currentRoute == Routes.ADD_COIN,
+                        onClick = { onNavigate(Routes.ADD_COIN) },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = stringResource(R.string.add_coin_navigation_label),
+                            )
+                        },
+                        label = { Text(text = stringResource(R.string.add_coin_navigation_label)) },
+                    )
+                }
+            }
+        },
+    ) { innerPadding ->
+        NavHost(
+            modifier = Modifier.padding(innerPadding),
+            navController = navController,
+            startDestination = if (isWelcomeCompleted) Routes.MAIN else Routes.WELCOME,
+        ) {
+            composable(Routes.WELCOME) {
+                WelcomeScreen(
+                    onGetStarted = onWelcomeCompleted,
+                    onSkip = onWelcomeCompleted,
+                )
+            }
+            composable(Routes.MAIN) {
+                MainScreen(
+                    onAddCoinClick = {
+                        navController.navigate(Routes.ADD_COIN) { launchSingleTop = true }
+                    },
+                )
+            }
+            composable(Routes.ADD_COIN) {
+                AddCoinScreen(onBack = { navController.popBackStack() })
+            }
+        }
     }
 }

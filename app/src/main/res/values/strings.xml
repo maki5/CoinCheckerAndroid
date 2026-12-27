@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CoinChecker</string>
+    <string name="welcome_title">Welcome to CoinChecker</string>
+    <string name="welcome_message">Start building your coin collection and keep track of your coins.</string>
+    <string name="get_started">Get started</string>
+    <string name="skip_welcome">Skip for now</string>
+    <string name="collection_empty_message">Your coin collection is empty. Add your first coin to get started.</string>
+    <string name="add_coin">Add coin</string>
+    <string name="add_coin_title">Add a coin</string>
+    <string name="add_coin_message">Photo capture and coin storage will be available in a later update.</string>
+    <string name="collection_navigation_label">Collection</string>
+    <string name="add_coin_navigation_label">Add coin</string>
+    <string name="back">Back</string>
 </resources>
