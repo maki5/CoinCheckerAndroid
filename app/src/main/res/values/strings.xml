@@ -33,4 +33,21 @@
         <item quantity="one">%d photo</item>
         <item quantity="other">%d photos</item>
     </plurals>
+    <string name="error_load_more">More coins could not be loaded.</string>
+    <string name="coin_detail_title">Coin details</string>
+    <string name="coin_identifier">Coin #%1$d</string>
+    <string name="coin_created">Added %1$s</string>
+    <string name="save_notes">Save notes</string>
+    <string name="notes_saved">Notes saved.</string>
+    <string name="attached_photos">Attached photos</string>
+    <string name="no_attached_photos">No photos are attached to this coin.</string>
+    <string name="coin_detail_image_description">Attached coin photo %1$d</string>
+    <string name="delete">Delete</string>
+    <string name="delete_coin">Delete coin</string>
+    <string name="delete_coin_confirmation">Delete this coin and all of its photos? This cannot be undone.</string>
+    <string name="cancel">Cancel</string>
+    <string name="coin_not_found">This coin could not be found.</string>
+    <string name="error_coin_load">This coin could not be loaded. Try again.</string>
+    <string name="error_save_notes">The notes could not be saved. Try again.</string>
+    <string name="error_delete_coin">The coin could not be deleted. Try again.</string>
 </resources>
