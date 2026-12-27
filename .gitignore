@@ -10,3 +10,6 @@ captures/
 
 # macOS
 .DS_Store
+
+# Kotlin
+.kotlin/
