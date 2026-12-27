@@ -3,6 +3,7 @@ package com.coinchecker.android.data.local
 import androidx.room.withTransaction
 import com.coinchecker.android.data.storage.CoinImageStorage
 import com.coinchecker.android.domain.CoinWithImages
+import kotlinx.coroutines.CancellationException
 
 interface CoinRepository {
     suspend fun addCoin(
@@ -11,7 +12,18 @@ interface CoinRepository {
     ): CoinWithImages
 
     suspend fun getCoins(): List<CoinWithImages>
+
+    suspend fun getCoinsPage(limit: Int, offset: Int): List<CoinWithImages> {
+        require(limit > 0) { "Page size must be positive" }
+        require(offset >= 0) { "Page offset cannot be negative" }
+        return getCoins().drop(offset).take(limit)
+    }
+
     suspend fun getCoin(coinId: Long): CoinWithImages?
+
+    suspend fun updateCoin(coinId: Long, notes: String): CoinWithImages?
+
+    suspend fun deleteCoin(coinId: Long): Boolean
 }
 
 class CoinRepositoryException(
@@ -75,7 +87,7 @@ class RoomCoinRepository(
             transactionCompleted = true
             deleteTemporaryImage(imageUri)
             return result
-        } catch (exception: kotlinx.coroutines.CancellationException) {
+        } catch (exception: CancellationException) {
             if (!transactionCompleted) deleteStoredImage(storedImage.fileName)
             throw exception
         } catch (exception: Exception) {
@@ -87,18 +99,67 @@ class RoomCoinRepository(
 
     override suspend fun getCoins(): List<CoinWithImages> = try {
         dao.findCoins().mapNotNull { coin -> toCoinWithImages(coin.id) }
-    } catch (exception: kotlinx.coroutines.CancellationException) {
+    } catch (exception: CancellationException) {
         throw exception
     } catch (exception: Exception) {
         throw CoinRepositoryException("Could not read saved coins", exception)
     }
 
+    override suspend fun getCoinsPage(limit: Int, offset: Int): List<CoinWithImages> {
+        require(limit > 0) { "Page size must be positive" }
+        require(offset >= 0) { "Page offset cannot be negative" }
+        return try {
+            dao.findCoinsPage(limit, offset).mapNotNull { coin -> toCoinWithImages(coin.id) }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            throw CoinRepositoryException("Could not read saved coins", exception)
+        }
+    }
+
     override suspend fun getCoin(coinId: Long): CoinWithImages? = try {
         toCoinWithImages(coinId)
-    } catch (exception: kotlinx.coroutines.CancellationException) {
+    } catch (exception: CancellationException) {
         throw exception
     } catch (exception: Exception) {
         throw CoinRepositoryException("Could not read saved coin", exception)
+    }
+
+    override suspend fun updateCoin(coinId: Long, notes: String): CoinWithImages? {
+        val validatedNotes = notes.trim()
+        return try {
+            transactionRunner.run {
+                val coin = dao.findCoinById(coinId) ?: return@run null
+                dao.updateCoin(coin.copy(notes = validatedNotes))
+                toCoinWithImages(coinId)
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            if (exception is CoinRepositoryException) throw exception
+            throw CoinRepositoryException("Could not update coin", exception)
+        }
+    }
+
+    override suspend fun deleteCoin(coinId: Long): Boolean {
+        val deletedImages = try {
+            transactionRunner.run {
+                if (dao.findCoinById(coinId) == null) return@run null
+                val images = dao.findImagesForCoin(coinId)
+                dao.deleteCoin(coinId)
+                images
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            if (exception is CoinRepositoryException) throw exception
+            throw CoinRepositoryException("Could not delete coin", exception)
+        } ?: return false
+
+        // The metadata transaction is committed first so a cleanup failure cannot leave
+        // a deleted coin with broken image references. Orphaned files are best-effort cleanup.
+        deletedImages.forEach { image -> deleteStoredImage(image.fileName) }
+        return true
     }
 
     private suspend fun toCoinWithImages(coinId: Long): CoinWithImages? {
@@ -113,6 +174,8 @@ class RoomCoinRepository(
     private suspend fun deleteTemporaryImage(imageUri: String) {
         try {
             storage.deleteTemporary(imageUri)
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (_: Exception) {
             // The committed coin must remain usable even if temporary cleanup fails.
         }
@@ -121,8 +184,10 @@ class RoomCoinRepository(
     private suspend fun deleteStoredImage(fileName: String) {
         try {
             storage.delete(fileName)
+        } catch (exception: CancellationException) {
+            throw exception
         } catch (_: Exception) {
-            // Preserve the original persistence failure when cleanup also fails.
+            // Preserve the original persistence result when cleanup also fails.
         }
     }
 }

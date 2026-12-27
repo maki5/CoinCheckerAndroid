@@ -17,12 +17,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.coinchecker.android.R
 import com.coinchecker.android.ui.add.AddCoinScreen
+import com.coinchecker.android.ui.detail.CoinDetailScreen
+import com.coinchecker.android.ui.detail.CoinDetailViewModel
+import com.coinchecker.android.ui.detail.CoinDetailViewModelFactory
 import com.coinchecker.android.ui.main.MainScreen
 import com.coinchecker.android.ui.main.MainViewModel
 import com.coinchecker.android.ui.main.MainViewModelFactory
@@ -34,6 +39,10 @@ object Routes {
     const val WELCOME = "welcome"
     const val MAIN = "main"
     const val ADD_COIN = "add_coin"
+    const val COIN_DETAIL = "coin_detail/{coinId}"
+    const val COIN_ID_ARG = "coinId"
+
+    fun coinDetail(coinId: Long): String = "coin_detail/$coinId"
 }
 
 @Composable
@@ -116,6 +125,11 @@ fun CoinCheckerNavHost(
                     onAddCoinClick = {
                         navController.navigate(Routes.ADD_COIN) { launchSingleTop = true }
                     },
+                    onCoinClick = { coinId ->
+                        navController.navigate(Routes.coinDetail(coinId)) {
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
             composable(Routes.ADD_COIN) {
@@ -123,6 +137,25 @@ fun CoinCheckerNavHost(
                     onBack = { navController.popBackStack() },
                     onSaved = { navController.popBackStack() },
                 )
+            }
+            composable(
+                route = Routes.COIN_DETAIL,
+                arguments = listOf(
+                    navArgument(Routes.COIN_ID_ARG) { type = NavType.LongType },
+                ),
+            ) { detailEntry ->
+                val coinId = detailEntry.arguments?.getLong(Routes.COIN_ID_ARG)
+                if (coinId != null) {
+                    val detailViewModel: CoinDetailViewModel = viewModel(
+                        factory = CoinDetailViewModelFactory(context, coinId),
+                    )
+                    CoinDetailScreen(
+                        coinId = coinId,
+                        viewModel = detailViewModel,
+                        onBack = { navController.popBackStack() },
+                        onDeleted = { navController.popBackStack() },
+                    )
+                }
             }
         }
     }

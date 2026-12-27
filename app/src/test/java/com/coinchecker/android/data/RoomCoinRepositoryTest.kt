@@ -12,6 +12,8 @@ import com.coinchecker.android.data.storage.StoredCoinImage
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,6 +75,60 @@ class RoomCoinRepositoryTest {
         assertTrue(dao.coins.isEmpty())
     }
 
+    @Test
+    fun `coin pages use the requested limit and offset`() = runBlocking {
+        val dao = FakeCoinDao()
+        val repository = repository(dao, FakeCoinImageStorage())
+        repeat(3) { index ->
+            repository.addCoin("Coin $index", "content://photos/$index")
+        }
+
+        val page = repository.getCoinsPage(limit = 2, offset = 1)
+
+        assertEquals(listOf(2L, 1L), page.map { it.coin.id })
+    }
+
+    @Test
+    fun `editing notes preserves images and unrelated coins`() = runBlocking {
+        val dao = FakeCoinDao()
+        val repository = repository(dao, FakeCoinImageStorage())
+        val first = repository.addCoin("First", "content://photos/first")
+        val second = repository.addCoin("Second", "content://photos/second")
+
+        val updated = repository.updateCoin(first.coin.id, "  Updated notes  ")
+
+        assertEquals("Updated notes", updated?.coin?.notes)
+        assertEquals(first.images, updated?.images)
+        assertEquals("Second", repository.getCoin(second.coin.id)?.coin?.notes)
+    }
+
+    @Test
+    fun `deleting a coin removes only its metadata and image files`() = runBlocking {
+        val dao = FakeCoinDao()
+        val storage = FakeCoinImageStorage()
+        val repository = repository(dao, storage)
+        val first = repository.addCoin("First", "content://photos/first")
+        val second = repository.addCoin("Second", "content://photos/second")
+
+        assertTrue(repository.deleteCoin(first.coin.id))
+
+        assertNull(repository.getCoin(first.coin.id))
+        assertEquals("Second", repository.getCoin(second.coin.id)?.coin?.notes)
+        assertEquals(listOf(first.images.single().fileName), storage.deletedFiles)
+        assertFalse(repository.deleteCoin(first.coin.id))
+    }
+
+    @Test
+    fun `image cleanup failure does not undo a committed deletion`() = runBlocking {
+        val dao = FakeCoinDao()
+        val storage = FakeCoinImageStorage().apply { failOnDelete = true }
+        val repository = repository(dao, storage)
+        val saved = repository.addCoin("First", "content://photos/first")
+
+        assertTrue(repository.deleteCoin(saved.coin.id))
+        assertNull(repository.getCoin(saved.coin.id))
+    }
+
     private fun repository(dao: CoinDao, storage: CoinImageStorage) = RoomCoinRepository(
         dao = dao,
         storage = storage,
@@ -104,18 +160,39 @@ class RoomCoinRepositoryTest {
             return id
         }
 
+        override suspend fun updateCoin(coin: CoinEntity): Int {
+            if (!coins.containsKey(coin.id)) return 0
+            coins[coin.id] = coin
+            return 1
+        }
+
+        override suspend fun deleteCoin(coinId: Long): Int {
+            if (coins.remove(coinId) == null) return 0
+            images.keys.toList().forEach { imageId ->
+                if (images[imageId]?.coinId == coinId) images.remove(imageId)
+            }
+            return 1
+        }
+
         override suspend fun findCoinById(coinId: Long): CoinEntity? = coins[coinId]
 
-        override suspend fun findCoins(): List<CoinEntity> = coins.values.toList()
+        override suspend fun findCoins(): List<CoinEntity> = coins.values.sortedWith(
+            compareByDescending<CoinEntity> { it.createdAt }.thenByDescending { it.id },
+        )
+
+        override suspend fun findCoinsPage(limit: Int, offset: Int): List<CoinEntity> =
+            findCoins().drop(offset).take(limit)
 
         override suspend fun findImagesForCoin(coinId: Long): List<CoinImageEntity> =
             images.values.filter { it.coinId == coinId }
+                .sortedWith(compareBy<CoinImageEntity> { it.createdAt }.thenBy { it.id })
     }
 
     private class FakeCoinImageStorage : CoinImageStorage {
         val deletedFiles = mutableListOf<String>()
         var temporaryUri: String? = null
         var failOnSave = false
+        var failOnDelete = false
         private var nextImageId = 1
 
         override suspend fun save(imageUri: String): StoredCoinImage {
@@ -124,6 +201,7 @@ class RoomCoinRepositoryTest {
         }
 
         override suspend fun delete(fileName: String) {
+            if (failOnDelete) throw CoinImageStorageException("delete failed")
             deletedFiles += fileName
         }
 
