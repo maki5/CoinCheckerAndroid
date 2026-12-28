@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name">CoinChecker</string>
     <string name="collection_empty_message">Your coin collection is empty. Add your first coin to get started.</string>
-    <string name="add_coin">Add coin</string>
     <string name="add_coin_title">Add a coin</string>
     <string name="add_coin_message">Photo capture and coin storage will be available in a later update.</string>
     <string name="collection_navigation_label">Collection</string>
@@ -90,14 +89,16 @@
     <string name="flash_unavailable">Flash unavailable</string>
     <string name="tap_to_focus">Tap to focus</string>
     <string name="focus_indicator_description">Focus point indicator</string>
-    <string name="settings_title">Matching settings</string>
+    <string name="settings_title">Settings</string>
     <string name="settings_navigation_label">Settings</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_description">Choose the app language. English is the default.</string>
+    <string name="language_english">English</string>
+    <string name="language_romanian">Romanian</string>
+    <string name="settings_matching_title">Matching</string>
     <string name="settings_matching_description">Set the minimum similarity used for new matching, pre-save checks, and duplicate review.</string>
     <string name="settings_similarity_threshold">Similarity threshold (%)</string>
     <string name="settings_similarity_threshold_description">Minimum combined confidence from 0 to 100 percent. Pairs at or above this percentage become review candidates.</string>
     <string name="settings_review_note">Matches remain review candidates. Changing the threshold does not automatically merge coins or delete photos.</string>
-    <string name="settings_save">Save settings</string>
-    <string name="settings_restore_defaults">Restore default</string>
-    <string name="settings_saved">Setting saved and applied.</string>
     <string name="settings_error_invalid">Enter a whole number from 0 to 100.</string>
 </resources>

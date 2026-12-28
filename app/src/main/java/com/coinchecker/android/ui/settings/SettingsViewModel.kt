@@ -6,6 +6,10 @@ import androidx.lifecycle.ViewModelProvider
 import com.coinchecker.android.data.matching.MatchingSettings
 import com.coinchecker.android.data.matching.MatchingSettingsRepository
 import com.coinchecker.android.data.matching.MatchingSettingsRepositoryProvider
+import com.coinchecker.android.data.language.AppLanguage
+import com.coinchecker.android.data.language.InMemoryLanguageSettingsRepository
+import com.coinchecker.android.data.language.LanguageSettingsRepository
+import com.coinchecker.android.data.language.SharedPreferencesLanguageSettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,33 +38,30 @@ data class MatchingSettingsForm(
 data class SettingsUiState(
     val settings: MatchingSettings = MatchingSettings.Default,
     val form: MatchingSettingsForm = MatchingSettingsForm.defaults(),
+    val language: AppLanguage = AppLanguage.Default,
     val hasError: Boolean = false,
-    val isSaved: Boolean = false,
 )
 
 class SettingsViewModel(
     private val settingsRepository: MatchingSettingsRepository,
+    private val languageRepository: LanguageSettingsRepository = InMemoryLanguageSettingsRepository(),
 ) : ViewModel() {
     private val initialSettings = settingsRepository.getSettings()
+    private val initialLanguage = languageRepository.getLanguage()
     private val _uiState = MutableStateFlow(
         SettingsUiState(
             settings = initialSettings,
             form = MatchingSettingsForm.from(initialSettings),
+            language = initialLanguage,
         ),
     )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     fun updateForm(form: MatchingSettingsForm) {
-        _uiState.update {
-            it.copy(form = form, hasError = false, isSaved = false)
-        }
-    }
-
-    fun save() {
         val settings = try {
-            _uiState.value.form.toSettings()
+            form.toSettings()
         } catch (_: IllegalArgumentException) {
-            _uiState.update { it.copy(hasError = true, isSaved = false) }
+            _uiState.update { it.copy(form = form, hasError = true) }
             return
         }
         try {
@@ -68,18 +69,19 @@ class SettingsViewModel(
             _uiState.update {
                 it.copy(
                     settings = settings,
-                    form = MatchingSettingsForm.from(settings),
+                    form = form,
                     hasError = false,
-                    isSaved = true,
                 )
             }
         } catch (_: Exception) {
-            _uiState.update { it.copy(hasError = true, isSaved = false) }
+            _uiState.update { it.copy(form = form, hasError = true) }
         }
     }
 
-    fun restoreDefaults() {
-        updateForm(MatchingSettingsForm.defaults())
+    fun selectLanguage(language: AppLanguage) {
+        if (language == _uiState.value.language) return
+        languageRepository.updateLanguage(language)
+        _uiState.update { it.copy(language = language) }
     }
 }
 
@@ -93,6 +95,7 @@ class SettingsViewModelFactory(
         }
         return SettingsViewModel(
             MatchingSettingsRepositoryProvider.getInstance(context.applicationContext),
+            SharedPreferencesLanguageSettingsRepository(context.applicationContext),
         ) as T
     }
 }

@@ -82,6 +82,13 @@ android {
         compose = true
     }
 
+    // The in-app language switcher requires every language in the bundle.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     ksp {
         arg("room.schemaLocation", file("schemas").absolutePath)
         arg("room.incremental", "true")
