@@ -50,13 +50,13 @@ The largest APK is **55.4% smaller** than the previous 146.84 MB artifact and **
 
 ## Universal APK update
 
-The APK split configuration was removed after this investigation. A clean v1.3.0 build on 2026-12-28 produced:
+The APK split configuration was removed after this investigation. A clean v1.4.0 build on 2026-12-28 produced:
 
 | Artifact | Size |
 | --- | ---: |
-| `app-release.apk` | 150,066,124 bytes (150.07 MB) |
-| `app-debug.apk` | 162,089,932 bytes (162.09 MB) |
-| `app-release.aab` | 79,940,416 bytes (79.94 MB) |
+| `app-release.apk` | 150,065,100 bytes (150.07 MB) |
+| `app-debug.apk` | 162,088,900 bytes (162.09 MB) |
+| `app-release.aab` | 79,938,252 bytes (79.94 MB) |
 
 The universal APK contains `lib/` entries for all four ABIs. The release APK retains the release signing
 certificate, and its output metadata contains one `SINGLE` artifact. The AAB retains ABI-specific
@@ -67,5 +67,5 @@ the need to select a different APK for each device. The AAB remains the optimize
 artifact.
 
 Verification for this release: clean `assembleDebug`, `assembleRelease`, and `bundleRelease` succeeded;
-unit tests and Android lint passed for the matching changes, and all 42 instrumentation tests passed on the
+unit tests and Android lint passed. The merged change also passed all 43 instrumentation tests on the
 `test_device` arm64 emulator.

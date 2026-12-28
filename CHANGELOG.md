@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.0] - 2026-12-28
+
+### Changed
+- Allow blank and duplicate coin titles when adding or editing collection entries.
+- Migrate the local database to schema 8 and keep schema 7 backups restorable.
+
 ## [1.3.0] - 2026-12-28
 
 ### Added
