@@ -24,6 +24,7 @@ class InMemoryCoinRepository(
     var failOnGetCoins = false
     var failOnUpdate = false
     var failOnDelete = false
+    var failOnDeleteImage = false
     var failOnPrepare = false
     var failOnSaveDraft = false
     var failOnAttach = false
@@ -144,5 +145,20 @@ class InMemoryCoinRepository(
         val previousSize = coins.size
         coins.removeAll { it.coin.id == coinId }
         return coins.size != previousSize
+    }
+
+    override suspend fun deleteCoinImage(coinId: Long, imageId: Long): Boolean {
+        if (failOnDeleteImage) throw CoinRepositoryException("delete image failed")
+        val coinIndex = coins.indexOfFirst { it.coin.id == coinId }
+        if (coinIndex < 0) return false
+        val coin = coins[coinIndex]
+        if (coin.images.none { it.id == imageId }) return false
+        val remainingImages = coin.images.filterNot { it.id == imageId }
+        if (remainingImages.isEmpty()) {
+            coins.removeAt(coinIndex)
+        } else {
+            coins[coinIndex] = coin.copy(images = remainingImages)
+        }
+        return true
     }
 }

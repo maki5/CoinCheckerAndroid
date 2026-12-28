@@ -34,10 +34,6 @@ class CoinNavigationTest {
     @Test
     fun collectionOpensDetailAndEditsNotes() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val preferences = context.getSharedPreferences("coin_checker_welcome", Context.MODE_PRIVATE)
-        val previousWelcomeState = preferences.getBoolean("welcome_completed", false)
-        preferences.edit().putBoolean("welcome_completed", true).commit()
-
         val source = File(context.cacheDir, "coin-navigation-source.jpg")
         val bitmap = Bitmap.createBitmap(80, 120, Bitmap.Config.ARGB_8888)
         FileOutputStream(source).use { output ->
@@ -63,6 +59,8 @@ class CoinNavigationTest {
                 }
             }
             composeRule.waitUntilAtLeastOneExists(hasText(originalNotes), 5_000)
+            composeRule.onNodeWithText("Welcome to CoinChecker").assertDoesNotExist()
+            composeRule.onNodeWithText("Collection").assertIsDisplayed()
             composeRule.onNodeWithText(originalNotes).performClick()
             composeRule.onNodeWithText("Coin details").assertIsDisplayed()
             composeRule.onNodeWithText("Attached photos").assertIsDisplayed()
@@ -80,7 +78,6 @@ class CoinNavigationTest {
                 runBlocking { repository.deleteCoin(coin.coin.id) }
             }
             source.delete()
-            preferences.edit().putBoolean("welcome_completed", previousWelcomeState).apply()
         }
     }
 }

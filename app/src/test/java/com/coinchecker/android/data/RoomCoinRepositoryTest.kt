@@ -6,7 +6,9 @@ import com.coinchecker.android.data.local.CoinImageEntity
 import com.coinchecker.android.data.local.CoinImageIndexer
 import com.coinchecker.android.data.local.CoinRepositoryException
 import com.coinchecker.android.data.local.CoinTransactionRunner
+import com.coinchecker.android.data.local.ImageFeatureEntity
 import com.coinchecker.android.data.local.RoomCoinRepository
+import com.coinchecker.android.data.local.VisualMatchDao
 import com.coinchecker.android.data.local.VisualMatchEdgeEntity
 import com.coinchecker.android.data.storage.CoinImageStorage
 import com.coinchecker.android.data.storage.CoinImageStorageException
@@ -238,6 +240,101 @@ class RoomCoinRepositoryTest {
     }
 
     @Test
+    fun `deleting one photo preserves its coin and other photos`() = runBlocking {
+        val dao = FakeCoinDao()
+        val storage = FakeCoinImageStorage()
+        val indexer = FakeCoinImageIndexer()
+        val repository = repository(dao, storage, indexer)
+        val saved = repository.addCoin("Existing", "content://photos/existing")
+        val draft = repository.preparePhoto("content://photos/new")
+        val attached = requireNotNull(
+            repository.attachPhotoToCoin(
+                draft = draft,
+                targetCoinId = saved.coin.id,
+                confirmedMatch = ConfirmedVisualMatch(
+                    targetImageId = saved.images.single().id,
+                    score = 0.9f,
+                    method = "ORB_RANSAC",
+                ),
+            ),
+        )
+        val deleted = attached.images.first { it.fileName == draft.fileName }
+        val remaining = attached.images.first { it.id != deleted.id }
+
+        assertTrue(repository.deleteCoinImage(saved.coin.id, deleted.id))
+
+        val after = requireNotNull(repository.getCoin(saved.coin.id))
+        assertEquals(saved.coin.id, after.coin.id)
+        assertEquals(listOf(remaining.id), after.images.map { it.id })
+        assertEquals(listOf(deleted.fileName), storage.deletedFiles)
+        assertEquals(listOf(deleted.id), indexer.deletedImageIds)
+    }
+
+    @Test
+    fun `deleting the last photo removes the empty coin entry`() = runBlocking {
+        val dao = FakeCoinDao()
+        val storage = FakeCoinImageStorage()
+        val repository = repository(dao, storage)
+        val saved = repository.addCoin("Only photo", "content://photos/only")
+
+        assertTrue(repository.deleteCoinImage(saved.coin.id, saved.images.single().id))
+
+        assertNull(repository.getCoin(saved.coin.id))
+        assertTrue(dao.coins.isEmpty())
+        assertEquals(listOf(saved.images.single().fileName), storage.deletedFiles)
+    }
+
+    @Test
+    fun `photo deletion rejects an image owned by another coin`() = runBlocking {
+        val dao = FakeCoinDao()
+        val storage = FakeCoinImageStorage()
+        val repository = repository(dao, storage)
+        val first = repository.addCoin("First", "content://photos/first")
+        val second = repository.addCoin("Second", "content://photos/second")
+
+        assertFalse(repository.deleteCoinImage(first.coin.id, second.images.single().id))
+
+        assertEquals(2, dao.coins.size)
+        assertEquals(2, dao.images.size)
+        assertTrue(storage.deletedFiles.isEmpty())
+    }
+
+    @Test
+    fun `photo deletion preserves a file referenced by another coin`() = runBlocking {
+        val dao = FakeCoinDao()
+        val storage = FakeCoinImageStorage()
+        val repository = repository(dao, storage)
+        val first = repository.addCoin("First", "content://photos/first")
+        val second = repository.addCoin("Second", "content://photos/second")
+        val secondEntity = dao.images.values.single { it.coinId == second.coin.id }
+        dao.images[secondEntity.id] = secondEntity.copy(fileName = first.images.single().fileName)
+
+        assertTrue(repository.deleteCoinImage(first.coin.id, first.images.single().id))
+
+        assertTrue(storage.deletedFiles.isEmpty())
+        assertEquals(second.coin.id, requireNotNull(repository.getCoin(second.coin.id)).coin.id)
+    }
+
+    @Test
+    fun `deleting a group representative promotes a surviving photo`() = runBlocking {
+        val dao = FakeCoinDao()
+        val storage = FakeCoinImageStorage()
+        val visualMatchDao = FakeVisualMatchDao(dao)
+        val repository = repository(dao, storage, visualMatchDao = visualMatchDao)
+        val first = repository.addCoin("First", "content://photos/first")
+        val second = repository.addCoin("Second", "content://photos/second")
+        val firstEntity = dao.images.values.single { it.coinId == first.coin.id }
+        val secondEntity = dao.images.values.single { it.coinId == second.coin.id }
+        dao.images[secondEntity.id] = secondEntity.copy(visualGroupId = firstEntity.id)
+
+        assertTrue(repository.deleteCoinImage(first.coin.id, firstEntity.id))
+
+        assertNull(repository.getCoin(first.coin.id))
+        assertEquals(second.coin.id, requireNotNull(repository.getCoin(second.coin.id)).coin.id)
+        assertNull(dao.images[secondEntity.id]?.visualGroupId)
+    }
+
+    @Test
     fun `cancellation preserves a draft referenced by a surviving row`() = runBlocking {
         val dao = FakeCoinDao()
         val storage = FakeCoinImageStorage()
@@ -261,12 +358,14 @@ class RoomCoinRepositoryTest {
         dao: CoinDao,
         storage: CoinImageStorage,
         imageIndexer: CoinImageIndexer? = null,
+        visualMatchDao: VisualMatchDao? = null,
     ) = RoomCoinRepository(
         dao = dao,
         storage = storage,
         transactionRunner = DirectTransactionRunner(),
         clock = { 1_000L },
         imageIndexer = imageIndexer,
+        visualMatchDao = visualMatchDao,
     )
 
     private class DirectTransactionRunner : CoinTransactionRunner {
@@ -315,8 +414,17 @@ class RoomCoinRepositoryTest {
         override suspend fun deleteCoin(coinId: Long): Int {
             if (coins.remove(coinId) == null) return 0
             images.keys.toList().forEach { imageId ->
-                if (images[imageId]?.coinId == coinId) images.remove(imageId)
+                if (images[imageId]?.coinId == coinId) {
+                    images.remove(imageId)
+                    matchEdges.removeAll { it.sourceImageId == imageId || it.targetImageId == imageId }
+                }
             }
+            return 1
+        }
+
+        override suspend fun deleteCoinImage(imageId: Long): Int {
+            if (images.remove(imageId) == null) return 0
+            matchEdges.removeAll { it.sourceImageId == imageId || it.targetImageId == imageId }
             return 1
         }
 
@@ -337,6 +445,50 @@ class RoomCoinRepositoryTest {
 
         override suspend fun findImageByFileName(fileName: String): CoinImageEntity? =
             images.values.firstOrNull { it.fileName == fileName }
+    }
+
+    private class FakeVisualMatchDao(
+        private val coinDao: FakeCoinDao,
+    ) : VisualMatchDao {
+        override suspend fun findImageById(imageId: Long): CoinImageEntity? =
+            coinDao.findImageById(imageId)
+
+        override suspend fun findVisualRepresentatives(): List<CoinImageEntity> =
+            coinDao.images.values.filter { it.visualGroupId == null }.sortedBy { it.id }
+
+        override suspend fun findVisualGroupMembers(groupId: Long): List<CoinImageEntity> =
+            coinDao.images.values.filter { it.id == groupId || it.visualGroupId == groupId }
+                .sortedBy { it.id }
+
+        override suspend fun findVisualGroupIds(): List<Long> =
+            coinDao.images.values.mapNotNull { it.visualGroupId }.distinct()
+
+        override suspend fun updateImage(image: CoinImageEntity): Int {
+            if (!coinDao.images.containsKey(image.id)) return 0
+            coinDao.images[image.id] = image
+            return 1
+        }
+
+        override suspend fun upsertMatchEdge(edge: VisualMatchEdgeEntity) {
+            coinDao.insertMatchEdge(edge)
+        }
+
+        override suspend fun findMatchEdges(imageId: Long): List<VisualMatchEdgeEntity> =
+            coinDao.matchEdges.filter { it.sourceImageId == imageId || it.targetImageId == imageId }
+
+        override suspend fun findAllMatchEdges(): List<VisualMatchEdgeEntity> =
+            coinDao.matchEdges.toList()
+
+        override suspend fun deleteMatchEdges(imageId: Long) {
+            coinDao.matchEdges.removeAll { it.sourceImageId == imageId || it.targetImageId == imageId }
+        }
+
+        override suspend fun findFeature(imageId: Long): ImageFeatureEntity? = null
+
+        override suspend fun upsertFeature(feature: ImageFeatureEntity) = Unit
+
+        override suspend fun findImagesNeedingFeatures(algorithmVersion: Int): List<CoinImageEntity> =
+            emptyList()
     }
 
     private class FakeCoinImageIndexer : CoinImageIndexer {

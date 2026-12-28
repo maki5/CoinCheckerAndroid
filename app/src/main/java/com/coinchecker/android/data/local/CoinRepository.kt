@@ -66,6 +66,10 @@ interface CoinRepository {
     suspend fun updateCoin(coinId: Long, notes: String): CoinWithImages?
 
     suspend fun deleteCoin(coinId: Long): Boolean
+
+    /** Deletes one photo without deleting its coin while other photos remain. */
+    suspend fun deleteCoinImage(coinId: Long, imageId: Long): Boolean =
+        throw UnsupportedOperationException("Photo deletion is not implemented")
 }
 
 class CoinRepositoryException(
@@ -315,6 +319,7 @@ class RoomCoinRepository(
                 if (dao.findCoinById(coinId) == null) return@run null
                 val images = dao.findImagesForCoin(coinId)
                 dao.deleteCoin(coinId)
+                reconcileVisualGroupsAfterDeletion(images)
                 images
             }
         } catch (exception: CancellationException) {
@@ -324,17 +329,37 @@ class RoomCoinRepository(
             throw CoinRepositoryException("Could not delete coin", exception)
         } ?: return false
 
-        try {
-            imageIndexer?.onImagesDeleted(deletedImages)
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (_: Exception) {
-            // Visual index maintenance is best-effort and must not undo a committed deletion.
-        }
-
+        notifyImagesDeleted(deletedImages)
         // The metadata transaction is committed first so a cleanup failure cannot leave
         // a deleted coin with broken image references. Orphaned files are best-effort cleanup.
-        deletedImages.forEach { image -> deleteStoredImage(image.fileName) }
+        deleteStoredImagesIfUnreferenced(deletedImages)
+        return true
+    }
+
+    override suspend fun deleteCoinImage(coinId: Long, imageId: Long): Boolean {
+        val deletedImage = try {
+            transactionRunner.run {
+                val image = dao.findImageById(imageId) ?: return@run null
+                if (image.coinId != coinId) return@run null
+                val remainingImages = dao.findImagesForCoin(coinId).filter { it.id != imageId }
+                if (dao.deleteCoinImage(imageId) == 0) return@run null
+                if (remainingImages.isEmpty()) {
+                    // A coin is created with a photo, so do not leave an unreachable empty entry.
+                    dao.deleteCoin(coinId)
+                }
+                reconcileVisualGroupsAfterDeletion(listOf(image))
+                image
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            if (exception is CoinRepositoryException) throw exception
+            throw CoinRepositoryException("Could not delete photo", exception)
+        }
+        if (deletedImage == null) return false
+
+        notifyImagesDeleted(listOf(deletedImage))
+        deleteStoredImagesIfUnreferenced(listOf(deletedImage))
         return true
     }
 
@@ -427,6 +452,48 @@ class RoomCoinRepository(
             throw exception
         } catch (_: Exception) {
             // Cleanup must not turn a committed save or a committed discard into a failure.
+        }
+    }
+
+    private suspend fun notifyImagesDeleted(images: List<CoinImageEntity>) {
+        if (images.isEmpty()) return
+        try {
+            imageIndexer?.onImagesDeleted(images)
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (_: Exception) {
+            // Visual index maintenance is best-effort and must not undo a committed deletion.
+        }
+    }
+
+    private suspend fun reconcileVisualGroupsAfterDeletion(images: List<CoinImageEntity>) {
+        val matchDao = visualMatchDao ?: return
+        val deletedIds = images.map { it.id }.toSet()
+        images.map { it.visualGroupId ?: it.id }.distinct().forEach { groupId ->
+            val remaining = matchDao.findVisualGroupMembers(groupId)
+                .filter { it.id !in deletedIds }
+            if (remaining.isEmpty()) return@forEach
+            val representative = remaining.minByOrNull { it.id } ?: return@forEach
+            remaining.forEach { member ->
+                val newGroupId = if (member.id == representative.id) null else representative.id
+                if (member.visualGroupId != newGroupId) {
+                    matchDao.updateImage(member.copy(visualGroupId = newGroupId))
+                }
+            }
+        }
+    }
+
+    private suspend fun deleteStoredImagesIfUnreferenced(images: List<CoinImageEntity>) {
+        images.map { it.fileName }.distinct().forEach { fileName ->
+            val isReferenced = try {
+                dao.findImageByFileName(fileName) != null
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                // If references cannot be checked, preserve the file rather than risking data loss.
+                true
+            }
+            if (!isReferenced) deleteStoredImage(fileName)
         }
     }
 

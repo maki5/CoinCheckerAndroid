@@ -30,12 +30,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -61,8 +64,10 @@ fun CoinDetailScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val storage = remember(context) { AndroidCoinImageStorage(context) }
-    var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var showDeleteConfirmation by rememberSaveable { mutableStateOf(false) }
+    var pendingImageId by rememberSaveable { mutableStateOf<Long?>(null) }
     val coin = uiState.coin
+    val imagePendingDeletion = coin?.images?.firstOrNull { it.id == pendingImageId }
 
     LaunchedEffect(uiState.isDeleted) {
         if (uiState.isDeleted) onDeleted()
@@ -82,7 +87,7 @@ fun CoinDetailScreen(
                     }
                 },
                 actions = {
-                    if (coin != null && !uiState.isDeleting) {
+                    if (coin != null && !uiState.isDeleting && !uiState.isDeletingImage) {
                         TextButton(onClick = { showDeleteConfirmation = true }) {
                             Text(text = stringResource(R.string.delete))
                         }
@@ -124,11 +129,13 @@ fun CoinDetailScreen(
                     notes = uiState.notes,
                     isSaving = uiState.isSaving,
                     isDeleting = uiState.isDeleting,
+                    isDeletingImage = uiState.isDeletingImage,
                     isSaved = uiState.isSaved,
                     error = uiState.error,
                     storage = storage,
                     onNotesChange = viewModel::updateNotes,
                     onSaveNotes = viewModel::saveNotes,
+                    onDeleteImage = { pendingImageId = it.id },
                 )
             }
         }
@@ -156,6 +163,33 @@ fun CoinDetailScreen(
             },
         )
     }
+
+    imagePendingDeletion?.let { image ->
+        AlertDialog(
+            onDismissRequest = { pendingImageId = null },
+            title = { Text(text = stringResource(R.string.delete_photo)) },
+            text = {
+                Text(
+                    text = stringResource(R.string.delete_photo_confirmation, image.coinId),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingImageId = null
+                        viewModel.deleteImage(image.id)
+                    },
+                ) {
+                    Text(text = stringResource(R.string.delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImageId = null }) {
+                    Text(text = stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -165,11 +199,13 @@ private fun CoinDetailContent(
     notes: String,
     isSaving: Boolean,
     isDeleting: Boolean,
+    isDeletingImage: Boolean,
     isSaved: Boolean,
     error: CoinDetailError?,
     storage: AndroidCoinImageStorage,
     onNotesChange: (String) -> Unit,
     onSaveNotes: () -> Unit,
+    onDeleteImage: (CoinImage) -> Unit,
 ) {
     LazyColumn(
         modifier = modifier
@@ -198,14 +234,14 @@ private fun CoinDetailContent(
                 value = notes,
                 onValueChange = onNotesChange,
                 label = { Text(text = stringResource(R.string.notes_label)) },
-                enabled = !isSaving && !isDeleting,
+                enabled = !isSaving && !isDeleting && !isDeletingImage,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         item {
             Button(
                 onClick = onSaveNotes,
-                enabled = !isSaving && !isDeleting && notes != coin.coin.notes,
+                enabled = !isSaving && !isDeleting && !isDeletingImage && notes != coin.coin.notes,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(text = stringResource(R.string.save_notes))
@@ -226,7 +262,7 @@ private fun CoinDetailContent(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            if (isDeleting) {
+            if (isDeleting || isDeletingImage) {
                 CenteredProgress()
             }
         }
@@ -242,7 +278,12 @@ private fun CoinDetailContent(
             }
         }
         items(items = coin.images, key = { it.id }) { image ->
-            CoinDetailImage(image = image, storage = storage)
+            CoinDetailImage(
+                image = image,
+                storage = storage,
+                deleteEnabled = !isSaving && !isDeleting && !isDeletingImage,
+                onDelete = { onDeleteImage(image) },
+            )
         }
     }
 }
@@ -263,18 +304,36 @@ private fun CenteredProgress() {
 private fun CoinDetailImage(
     image: CoinImage,
     storage: AndroidCoinImageStorage,
+    onDelete: () -> Unit,
+    deleteEnabled: Boolean = true,
 ) {
     val imageFile = remember(image.fileName, storage) {
         runCatching { storage.fileFor(image.fileName) }.getOrNull()
     }
-    AsyncImage(
-        model = imageFile,
-        contentDescription = stringResource(R.string.coin_detail_image_description, image.id),
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(240.dp),
+    val deleteDescription = stringResource(
+        R.string.delete_photo_description,
+        image.id,
+        image.coinId,
     )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        AsyncImage(
+            model = imageFile,
+            contentDescription = stringResource(R.string.coin_detail_image_description, image.id),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(240.dp),
+        )
+        TextButton(
+            onClick = onDelete,
+            enabled = deleteEnabled,
+            modifier = Modifier
+                .align(Alignment.End)
+                .semantics { contentDescription = deleteDescription },
+        ) {
+            Text(text = stringResource(R.string.delete_photo))
+        }
+    }
 }
 
 @Composable
@@ -309,4 +368,5 @@ private fun CoinDetailError.messageResource(): Int = when (this) {
     CoinDetailError.NOT_FOUND -> R.string.coin_not_found
     CoinDetailError.SAVE_FAILED -> R.string.error_save_notes
     CoinDetailError.DELETE_FAILED -> R.string.error_delete_coin
+    CoinDetailError.DELETE_IMAGE_FAILED -> R.string.error_delete_photo
 }
