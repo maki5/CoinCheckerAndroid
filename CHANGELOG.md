@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.0] - 2026-12-28
+
+### Added
+- Display total saved coin and unique token counts in the collection view using the existing grouping rules (#36).
+- Add camera zoom presets to the capture area (#34).
+
+### Changed
+- Require non-blank, unique coin titles and migrate existing notes data to titles (#35).
+
 ## [1.1.0] - 2026-12-28
 
 ### Added
