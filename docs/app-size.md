@@ -50,13 +50,13 @@ The largest APK is **55.4% smaller** than the previous 146.84 MB artifact and **
 
 ## Universal APK update
 
-The APK split configuration was removed after this investigation. A clean build on 2026-12-28 produced:
+The APK split configuration was removed after this investigation. A clean v1.2.1 build on 2026-12-28 produced:
 
 | Artifact | Size |
 | --- | ---: |
 | `app-release.apk` | 150,066,124 bytes (150.07 MB) |
 | `app-debug.apk` | 162,073,548 bytes (162.07 MB) |
-| `app-release.aab` | 79,931,747 bytes (79.93 MB) |
+| `app-release.aab` | 79,931,757 bytes (79.93 MB) |
 
 The universal APK contains `lib/` entries for all four ABIs. The release APK retains the release signing
 certificate, and its output metadata contains one `SINGLE` artifact. The AAB retains ABI-specific
