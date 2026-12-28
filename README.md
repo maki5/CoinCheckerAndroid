@@ -29,6 +29,51 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 17)
 
 Note: AGP 8.5.0 prints a warning about `compileSdk = 36`; it is expected and the build succeeds.
 
+### Release Build
+
+To build a release APK:
+
+```sh
+./gradlew assembleRelease   # build release APK to app/build/outputs/apk/release/
+```
+
+#### Signing Configuration
+
+The release build uses a signing configuration that reads credentials from `local.properties` (gitignored) or environment variables.
+
+**Option 1: Using local.properties**
+
+Add the following to your `local.properties` file (which is gitignored):
+
+```properties
+RELEASE_STORE_FILE=/path/to/your/keystore.jks
+RELEASE_KEY_ALIAS=your_key_alias
+RELEASE_KEY_PASSWORD=your_key_password
+RELEASE_STORE_PASSWORD=your_store_password
+```
+
+**Option 2: Using environment variables**
+
+```sh
+export RELEASE_STORE_FILE=/path/to/your/keystore.jks
+export RELEASE_KEY_ALIAS=your_key_alias
+export RELEASE_KEY_PASSWORD=your_key_password
+export RELEASE_STORE_PASSWORD=your_store_password
+```
+
+**Important Security Notes:**
+- Never commit keystore files, passwords, or signing credentials to version control
+- The `local.properties` file is already in `.gitignore`
+- Keep your keystore file secure and backed up
+- If you lose your keystore, you will not be able to update your app on the Play Store
+
+#### Release Build Features
+
+- **Minification**: Code shrinking and obfuscation enabled
+- **Resource shrinking**: Unused resources are removed
+- **ProGuard rules**: Custom rules in `app/proguard-rules.pro` protect critical classes
+- **Backup rules**: Coin images and database are excluded from backups for privacy
+
 ### Testing
 
 Test dependencies and the instrumentation runner are configured in `app/build.gradle.kts`; test cases are added per issue.
@@ -52,6 +97,14 @@ The image fixtures and their CC0 attribution are in `app/src/androidTest/assets/
 - Matching is limited to the same visible coin design and side. It compares one representative per visual
   group and does not infer physical-coin identity, country, denomination, or opposite-side identity.
   Thresholds still need validation with real captures, especially occlusion and heavy perspective changes.
+
+### Privacy & Data
+
+- All coin data (photos, notes, database) is stored locally on the device
+- Coin images are stored in app-private storage (`filesDir/coin_images/`)
+- Backup rules exclude coin images and database from Android backups
+- No analytics, tracking, or network communication
+- Camera permission is required only for taking photos
 
 ### Makefile
 
