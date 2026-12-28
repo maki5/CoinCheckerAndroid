@@ -46,6 +46,7 @@ class CoinMatchingService(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : CoinImageIndexer, CoinMatchingServiceApi {
     private val dao = database.visualMatchDao()
+    private val coinDao = database.coinDao()
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val backfillMutex = Mutex()
     private val indexMutex = Mutex()
@@ -54,6 +55,9 @@ class CoinMatchingService(
         indexAndMatch(imageId)
         getStoredMatches(imageId)
     }
+
+    override fun matchPhotoAsync(fileName: String): Deferred<List<CoinMatchCandidate>> =
+        scope.async { matchPhoto(fileName) }
 
     @Synchronized
     override fun enqueueImage(imageId: Long) {
@@ -174,6 +178,41 @@ class CoinMatchingService(
                 currentImage.copy(visualGroupId = onlyTarget.visualGroupId ?: onlyTarget.id),
             )
         }
+    }
+
+    /**
+     * Matches a processed draft without inserting its metadata or changing visual groups.
+     * Only one representative per coin is returned, keeping the review list focused on coins.
+     */
+    override suspend fun matchPhoto(fileName: String): List<CoinMatchCandidate> {
+        val representatives = dao.findVisualRepresentatives()
+        if (representatives.isEmpty()) return emptyList()
+        val queryFeatures = matcher.extractFeatures(storage.fileFor(fileName))
+        val candidates = representatives.mapNotNull { candidate ->
+            val features = ensureFeature(candidate) ?: return@mapNotNull null
+            MatchCandidate(candidate.id.toString(), features)
+        }
+        if (candidates.isEmpty()) return emptyList()
+
+        val results = matcher.matchAgainstAll(queryFeatures, candidates, thresholds)
+        val reviewedMatches = mutableListOf<CoinMatchCandidate>()
+        val seenCoinIds = mutableSetOf<Long>()
+        for (match in results) {
+            if (!match.result.isMatch) continue
+            val targetId = match.candidateId.toLongOrNull() ?: continue
+            val target = dao.findImageById(targetId) ?: continue
+            if (!seenCoinIds.add(target.coinId)) continue
+            val coin = coinDao.findCoinById(target.coinId) ?: continue
+            val photos = coinDao.findImagesForCoin(target.coinId)
+            reviewedMatches += CoinMatchCandidate(
+                coin = coin.toDomain(),
+                image = target.toDomain(),
+                score = match.result.confidence,
+                method = MATCH_METHOD,
+                photoCount = photos.size,
+            )
+        }
+        return reviewedMatches
     }
 
     /** Returns stored candidate edges without running the matcher again. */

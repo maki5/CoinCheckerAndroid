@@ -2,6 +2,7 @@ package com.coinchecker.android.data.local
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 
@@ -12,6 +13,9 @@ interface CoinDao {
 
     @Insert
     suspend fun insertCoinImage(image: CoinImageEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMatchEdge(edge: VisualMatchEdgeEntity)
 
     @Update
     suspend fun updateCoin(coin: CoinEntity): Int
@@ -30,4 +34,10 @@ interface CoinDao {
 
     @Query("SELECT * FROM coin_images WHERE coinId = :coinId ORDER BY createdAt ASC, id ASC")
     suspend fun findImagesForCoin(coinId: Long): List<CoinImageEntity>
+
+    @Query("SELECT * FROM coin_images WHERE id = :imageId")
+    suspend fun findImageById(imageId: Long): CoinImageEntity?
+
+    @Query("SELECT * FROM coin_images WHERE fileName = :fileName LIMIT 1")
+    suspend fun findImageByFileName(fileName: String): CoinImageEntity?
 }

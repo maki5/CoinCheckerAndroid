@@ -25,60 +25,70 @@ class AndroidCoinImageStorage(
 ) : CoinImageStorage {
     private val appContext = context.applicationContext
 
-    override suspend fun save(imageUri: String): StoredCoinImage = withContext(Dispatchers.IO) {
-        var sourceFile: File? = null
-        var temporaryOutput: File? = null
-        var sourceBitmap: Bitmap? = null
-        var orientedBitmap: Bitmap? = null
-        var scaledBitmap: Bitmap? = null
-
+    override suspend fun save(imageUri: String): StoredCoinImage {
+        var storedFile: File? = null
         try {
-            val directory = imagesDirectory()
-            val source = File.createTempFile("coin_source_", ".tmp", appContext.cacheDir)
-            sourceFile = source
-            copySource(Uri.parse(imageUri), source)
+            return withContext(Dispatchers.IO) {
+                var sourceFile: File? = null
+                var temporaryOutput: File? = null
+                var sourceBitmap: Bitmap? = null
+                var orientedBitmap: Bitmap? = null
+                var scaledBitmap: Bitmap? = null
 
-            val decoded = decodeSampledBitmap(source)
-            sourceBitmap = decoded
-            val oriented = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                decoded
-            } else {
-                applyOrientation(decoded, readOrientation(source))
-            }
-            orientedBitmap = oriented
-            val scaled = scaleToMaximumDimension(oriented)
-            scaledBitmap = scaled
+                try {
+                    val directory = imagesDirectory()
+                    val source = File.createTempFile("coin_source_", ".tmp", appContext.cacheDir)
+                    sourceFile = source
+                    copySource(Uri.parse(imageUri), source)
 
-            val outputFile = File(directory, "coin_${UUID.randomUUID()}.jpg")
-            val output = File.createTempFile("coin_output_", ".tmp", directory)
-            temporaryOutput = output
-            FileOutputStream(output).use { stream ->
-                check(scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)) {
-                    IOException("Could not compress image")
+                    val decoded = decodeSampledBitmap(source)
+                    sourceBitmap = decoded
+                    val oriented = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        decoded
+                    } else {
+                        applyOrientation(decoded, readOrientation(source))
+                    }
+                    orientedBitmap = oriented
+                    val scaled = scaleToMaximumDimension(oriented)
+                    scaledBitmap = scaled
+
+                    val outputFile = File(directory, "coin_${UUID.randomUUID()}.jpg")
+                    val output = File.createTempFile("coin_output_", ".tmp", directory)
+                    temporaryOutput = output
+                    FileOutputStream(output).use { stream ->
+                        check(scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)) {
+                            IOException("Could not compress image")
+                        }
+                    }
+                    check(output.renameTo(outputFile)) {
+                        IOException("Could not move image into private storage")
+                    }
+                    storedFile = outputFile
+
+                    StoredCoinImage(
+                        fileName = outputFile.name,
+                        width = scaled.width,
+                        height = scaled.height,
+                    )
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (exception: Exception) {
+                    throw CoinImageStorageException("Could not save coin image", exception)
+                } finally {
+                    sourceFile?.delete()
+                    temporaryOutput?.delete()
+                    val scaled = scaledBitmap
+                    val oriented = orientedBitmap
+                    val source = sourceBitmap
+                    if (scaled != null && scaled !== oriented && scaled !== source) scaled.recycle()
+                    if (oriented != null && oriented !== source) oriented.recycle()
+                    source?.recycle()
                 }
             }
-            check(output.renameTo(outputFile)) {
-                IOException("Could not move image into private storage")
-            }
-
-            StoredCoinImage(
-                fileName = outputFile.name,
-                width = scaled.width,
-                height = scaled.height,
-            )
-        } catch (exception: CancellationException) {
-            throw exception
         } catch (exception: Exception) {
-            throw CoinImageStorageException("Could not save coin image", exception)
-        } finally {
-            sourceFile?.delete()
-            temporaryOutput?.delete()
-            val scaled = scaledBitmap
-            val oriented = orientedBitmap
-            val source = sourceBitmap
-            if (scaled != null && scaled !== oriented && scaled !== source) scaled.recycle()
-            if (oriented != null && oriented !== source) oriented.recycle()
-            source?.recycle()
+            // withContext can report cancellation after the output file was renamed.
+            storedFile?.delete()
+            throw exception
         }
     }
 

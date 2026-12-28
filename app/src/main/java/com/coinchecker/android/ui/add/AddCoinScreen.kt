@@ -13,14 +13,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -42,14 +44,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import kotlin.math.roundToInt
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.coinchecker.android.R
-import com.coinchecker.android.data.matching.StoredVisualMatch
+import com.coinchecker.android.data.matching.CoinMatchCandidate
+import com.coinchecker.android.data.storage.AndroidCoinImageStorage
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,6 +66,7 @@ fun AddCoinScreen(
     ),
 ) {
     val context = LocalContext.current
+    val storage = remember { AndroidCoinImageStorage(context) }
     val uiState by viewModel.uiState.collectAsState()
     val scrollState = rememberScrollState()
     var hasCameraPermission by remember {
@@ -90,8 +95,20 @@ fun AddCoinScreen(
         viewModel.selectImage(uri?.toString())
     }
 
-    BackHandler(enabled = uiState.isCameraVisible) {
-        viewModel.hideCamera()
+    val requestBack: () -> Unit = {
+        when {
+            uiState.isSaving -> Unit
+            uiState.pendingCandidate != null -> viewModel.cancelAttachConfirmation()
+            uiState.isCameraVisible -> viewModel.hideCamera()
+            else -> viewModel.discardPhoto(onComplete = onBack)
+        }
+    }
+    BackHandler(
+        enabled = uiState.isCameraVisible ||
+            uiState.pendingCandidate != null ||
+            uiState.selectedImageUri != null,
+    ) {
+        requestBack()
     }
 
     Scaffold(
@@ -100,7 +117,7 @@ fun AddCoinScreen(
             TopAppBar(
                 title = { Text(text = stringResource(R.string.add_coin_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = requestBack, enabled = !uiState.isSaving) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),
@@ -162,6 +179,7 @@ fun AddCoinScreen(
                                 cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                             }
                         },
+                        enabled = !uiState.isSaving,
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(text = stringResource(R.string.take_photo))
@@ -174,6 +192,7 @@ fun AddCoinScreen(
                                 ),
                             )
                         },
+                        enabled = !uiState.isSaving,
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(text = stringResource(R.string.choose_photo))
@@ -181,9 +200,13 @@ fun AddCoinScreen(
                 }
             }
 
-            if (uiState.selectedImageUri != null && !uiState.isCameraVisible) {
-                TextButton(onClick = viewModel::clearImage) {
-                    Text(text = stringResource(R.string.remove_photo))
+            if (uiState.selectedImageUri != null &&
+                !uiState.isCameraVisible &&
+                !uiState.isSaved &&
+                !uiState.isSaving
+            ) {
+                TextButton(onClick = viewModel::discardPhoto) {
+                    Text(text = stringResource(R.string.discard_photo))
                 }
             }
 
@@ -195,84 +218,249 @@ fun AddCoinScreen(
                 )
             }
 
-            OutlinedTextField(
-                value = uiState.notes,
-                onValueChange = viewModel::updateNotes,
-                label = { Text(text = stringResource(R.string.notes_label)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Button(
-                onClick = viewModel::saveCoin,
-                enabled = !uiState.isSaving && !uiState.isSaved,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(text = stringResource(R.string.save_coin))
-            }
-            if (uiState.isSaving) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
-            }
-
-            MatchingResults(
-                status = uiState.matchStatus,
-                matches = uiState.matches,
-            )
-            if (uiState.isSaved && uiState.matchStatus != MatchingUiStatus.IN_PROGRESS) {
-                Button(
-                    onClick = onSaved,
+            if (uiState.selectedImageUri != null && !uiState.isSaved) {
+                OutlinedTextField(
+                    value = uiState.notes,
+                    onValueChange = viewModel::updateNotes,
+                    enabled = !uiState.isSaving,
+                    label = { Text(text = stringResource(R.string.notes_label)) },
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(text = stringResource(R.string.back_to_collection))
+                )
+            }
+
+            when {
+                uiState.isSaved -> {
+                    Text(
+                        text = stringResource(R.string.photo_saved),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Button(
+                        onClick = onSaved,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = stringResource(R.string.back_to_collection))
+                    }
                 }
+                uiState.isSaving -> {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                }
+                uiState.matchStatus == MatchingUiStatus.IN_PROGRESS -> {
+                    MatchingProgress()
+                }
+                uiState.matchStatus == MatchingUiStatus.FAILED -> {
+                    Text(
+                        text = stringResource(R.string.matching_failed),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Button(onClick = viewModel::retryMatching, modifier = Modifier.fillMaxWidth()) {
+                        Text(text = stringResource(R.string.retry))
+                    }
+                    OutlinedButton(
+                        onClick = viewModel::discardPhoto,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = stringResource(R.string.discard_photo))
+                    }
+                }
+                uiState.matchStatus == MatchingUiStatus.COMPLETED && uiState.photoDraft != null -> {
+                    when {
+                        uiState.matchesRejected -> {
+                            Text(
+                                text = stringResource(R.string.matches_rejected_message),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Button(
+                                onClick = viewModel::saveCoin,
+                                enabled = uiState.canSaveSeparately,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(text = stringResource(R.string.save_as_new_coin))
+                            }
+                            OutlinedButton(
+                                onClick = viewModel::discardPhoto,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(text = stringResource(R.string.discard_photo))
+                            }
+                        }
+                        uiState.matches.isEmpty() -> {
+                            Text(
+                                text = stringResource(R.string.matching_no_results),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Button(
+                                onClick = viewModel::saveCoin,
+                                enabled = uiState.canSaveSeparately,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(text = stringResource(R.string.add_photo))
+                            }
+                            OutlinedButton(
+                                onClick = viewModel::discardPhoto,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(text = stringResource(R.string.discard_photo))
+                            }
+                        }
+                        else -> {
+                            MatchingResults(
+                                matches = uiState.matches,
+                                storage = storage,
+                                onAttach = viewModel::attachToCoin,
+                                enabled = !uiState.isSaving,
+                            )
+                            OutlinedButton(
+                                onClick = viewModel::rejectMatches,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(text = stringResource(R.string.reject_matches))
+                            }
+                            OutlinedButton(
+                                onClick = viewModel::discardPhoto,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(text = stringResource(R.string.discard_photo))
+                            }
+                        }
+                    }
+                }
+                uiState.selectedImageUri != null -> {
+                    Button(onClick = viewModel::retryMatching, modifier = Modifier.fillMaxWidth()) {
+                        Text(text = stringResource(R.string.retry))
+                    }
+                    OutlinedButton(
+                        onClick = viewModel::discardPhoto,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = stringResource(R.string.discard_photo))
+                    }
+                }
+            }
+
+            uiState.pendingCandidate?.let { candidate ->
+                AlertDialog(
+                    onDismissRequest = viewModel::cancelAttachConfirmation,
+                    title = { Text(text = stringResource(R.string.confirm_attach_title)) },
+                    text = {
+                        Text(
+                            text = stringResource(
+                                R.string.non_exact_match_confirmation,
+                                candidate.coin.id,
+                            ),
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = viewModel::confirmPendingAttach) {
+                            Text(text = stringResource(R.string.confirm_attach))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = viewModel::cancelAttachConfirmation) {
+                            Text(text = stringResource(R.string.cancel))
+                        }
+                    },
+                )
             }
         }
     }
 }
 
 @Composable
+private fun MatchingProgress() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(20.dp),
+            strokeWidth = 2.dp,
+        )
+        Text(text = stringResource(R.string.matching_in_progress))
+    }
+}
+
+@Composable
 private fun MatchingResults(
-    status: MatchingUiStatus,
-    matches: List<StoredVisualMatch>,
+    matches: List<CoinMatchCandidate>,
+    storage: AndroidCoinImageStorage,
+    onAttach: (CoinMatchCandidate) -> Unit,
+    enabled: Boolean,
 ) {
-    when (status) {
-        MatchingUiStatus.IDLE -> Unit
-        MatchingUiStatus.IN_PROGRESS -> {
+    Text(
+        text = stringResource(R.string.matching_results_title),
+        style = MaterialTheme.typography.titleMedium,
+    )
+    matches.forEach { candidate ->
+        MatchCandidateCard(
+            candidate = candidate,
+            storage = storage,
+            onAttach = onAttach,
+            enabled = enabled,
+        )
+    }
+}
+
+@Composable
+private fun MatchCandidateCard(
+    candidate: CoinMatchCandidate,
+    storage: AndroidCoinImageStorage,
+    onAttach: (CoinMatchCandidate) -> Unit,
+    enabled: Boolean,
+) {
+    val imageFile = remember(candidate.image.fileName, storage) {
+        runCatching { storage.fileFor(candidate.image.fileName) }.getOrNull()
+    }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
+                AsyncImage(
+                    model = imageFile,
+                    contentDescription = stringResource(R.string.coin_thumbnail_description),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(72.dp),
                 )
-                Text(text = stringResource(R.string.matching_in_progress))
-            }
-        }
-        MatchingUiStatus.FAILED -> {
-            Text(
-                text = stringResource(R.string.matching_failed),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        MatchingUiStatus.COMPLETED -> {
-            if (matches.isEmpty()) {
-                Text(text = stringResource(R.string.matching_no_results))
-            } else {
-                Text(
-                    text = stringResource(R.string.matching_results_title),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                matches.forEach { match ->
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.coin_identifier, candidate.coin.id),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = candidate.coin.notes.ifBlank { stringResource(R.string.no_notes) },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.coin_photo_count,
+                            candidate.photoCount,
+                            candidate.photoCount,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     Text(
                         text = stringResource(
-                            R.string.matching_candidate,
-                            match.imageId,
-                            (match.score * 100).roundToInt(),
+                            R.string.matching_candidate_confidence,
+                            (candidate.score * 100).roundToInt(),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
+            }
+            Button(
+                onClick = { onAttach(candidate) },
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(text = stringResource(R.string.attach_to_existing_coin))
             }
         }
     }
