@@ -157,6 +157,7 @@ fun CoinCheckerNavHost(
                     viewModel = settingsViewModel,
                     onBack = { navController.popBackStack() },
                     onLanguageChanged = { context.findActivity()?.recreate() },
+                    onDataRestored = { context.findActivity()?.recreate() },
                 )
             }
             composable(

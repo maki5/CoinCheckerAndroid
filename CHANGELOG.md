@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Preserve coins, photos, visual-match data, and settings through user-selected backup export and confirmed restore after reinstall (#42).
+
 ## [1.2.0] - 2026-12-28
 
 ### Added
