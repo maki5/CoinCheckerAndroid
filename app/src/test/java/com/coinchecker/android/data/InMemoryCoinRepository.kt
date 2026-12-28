@@ -2,22 +2,58 @@ package com.coinchecker.android.data
 
 import com.coinchecker.android.data.local.CoinRepository
 import com.coinchecker.android.data.local.CoinRepositoryException
+import com.coinchecker.android.domain.ConfirmedVisualMatch
 import com.coinchecker.android.domain.Coin
 import com.coinchecker.android.domain.CoinImage
+import com.coinchecker.android.domain.CoinPhotoDraft
 import com.coinchecker.android.domain.CoinWithImages
 
 class InMemoryCoinRepository(
     coins: List<CoinWithImages> = emptyList(),
 ) : CoinRepository {
     private val coins = coins.toMutableList()
+    private val drafts = mutableMapOf<String, CoinPhotoDraft>()
+    private var nextCoinId = (coins.maxOfOrNull { it.coin.id } ?: 0L) + 1L
+    private var nextImageId = (coins.flatMap { it.images }.maxOfOrNull { it.id } ?: 0L) + 1L
+    private var nextDraftId = 1L
+
     val pageRequests = mutableListOf<Pair<Int, Int>>()
+    val discardedDrafts = mutableListOf<CoinPhotoDraft>()
+    val discardedTemporaryUris = mutableListOf<String>()
+    val confirmedMatches = mutableListOf<Pair<Long, ConfirmedVisualMatch>>()
     var failOnGetCoins = false
     var failOnUpdate = false
     var failOnDelete = false
+    var failOnPrepare = false
+    var failOnSaveDraft = false
+    var failOnAttach = false
+    var beforeSaveDraft: (suspend () -> Unit)? = null
 
     override suspend fun addCoin(notes: String, imageUri: String): CoinWithImages {
-        val coinId = (coins.maxOfOrNull { it.coin.id } ?: 0L) + 1L
-        val imageId = (coins.flatMap { it.images }.maxOfOrNull { it.id } ?: 0L) + 1L
+        val draft = preparePhoto(imageUri)
+        try {
+            return savePhotoAsCoin(notes, draft)
+        } catch (exception: Exception) {
+            discardPhoto(draft)
+            throw exception
+        }
+    }
+
+    override suspend fun preparePhoto(imageUri: String): CoinPhotoDraft {
+        if (failOnPrepare) throw CoinRepositoryException("prepare failed")
+        return CoinPhotoDraft(
+            fileName = "draft_${nextDraftId++}.jpg",
+            width = 1,
+            height = 1,
+            sourceUri = imageUri,
+        ).also { drafts[it.fileName] = it }
+    }
+
+    override suspend fun savePhotoAsCoin(notes: String, draft: CoinPhotoDraft): CoinWithImages {
+        beforeSaveDraft?.invoke()
+        if (failOnSaveDraft) throw CoinRepositoryException("save draft failed")
+        val coinId = nextCoinId++
+        val imageId = nextImageId++
         val createdAt = System.currentTimeMillis()
         val result = CoinWithImages(
             coin = Coin(coinId, notes.trim(), createdAt),
@@ -25,15 +61,55 @@ class InMemoryCoinRepository(
                 CoinImage(
                     id = imageId,
                     coinId = coinId,
-                    fileName = "image_$imageId.jpg",
-                    width = 1,
-                    height = 1,
+                    fileName = draft.fileName,
+                    width = draft.width,
+                    height = draft.height,
                     createdAt = createdAt,
                 ),
             ),
         )
         coins.add(0, result)
+        drafts.remove(draft.fileName)
+        draft.sourceUri?.let { discardTemporaryPhoto(it) }
         return result
+    }
+
+    override suspend fun attachPhotoToCoin(
+        draft: CoinPhotoDraft,
+        targetCoinId: Long,
+        confirmedMatch: ConfirmedVisualMatch,
+    ): CoinWithImages? {
+        if (failOnAttach) throw CoinRepositoryException("attach failed")
+        val index = coins.indexOfFirst { it.coin.id == targetCoinId }
+        if (index < 0) return null
+        val target = coins[index]
+        val targetImage = target.images.firstOrNull { it.id == confirmedMatch.targetImageId }
+            ?: return null
+        val image = CoinImage(
+            id = nextImageId++,
+            coinId = targetCoinId,
+            fileName = draft.fileName,
+            width = draft.width,
+            height = draft.height,
+            createdAt = System.currentTimeMillis(),
+            visualGroupId = targetImage.visualGroupId ?: targetImage.id,
+        )
+        val updated = target.copy(images = target.images + image)
+        coins[index] = updated
+        drafts.remove(draft.fileName)
+        confirmedMatches += targetCoinId to confirmedMatch
+        draft.sourceUri?.let { discardTemporaryPhoto(it) }
+        return updated
+    }
+
+    override suspend fun discardPhoto(draft: CoinPhotoDraft) {
+        discardedDrafts += draft
+        drafts.remove(draft.fileName)
+        draft.sourceUri?.let { discardTemporaryPhoto(it) }
+    }
+
+    override suspend fun discardTemporaryPhoto(imageUri: String) {
+        discardedTemporaryUris += imageUri
     }
 
     override suspend fun getCoins(): List<CoinWithImages> {

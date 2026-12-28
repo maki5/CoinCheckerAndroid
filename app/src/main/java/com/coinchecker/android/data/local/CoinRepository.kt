@@ -2,14 +2,39 @@ package com.coinchecker.android.data.local
 
 import androidx.room.withTransaction
 import com.coinchecker.android.data.storage.CoinImageStorage
+import com.coinchecker.android.domain.ConfirmedVisualMatch
+import com.coinchecker.android.domain.CoinPhotoDraft
 import com.coinchecker.android.domain.CoinWithImages
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 interface CoinRepository {
     suspend fun addCoin(
         notes: String,
         imageUri: String,
     ): CoinWithImages
+
+    /** Processes a photo into private storage without creating a collection row. */
+    suspend fun preparePhoto(imageUri: String): CoinPhotoDraft =
+        throw UnsupportedOperationException("Photo drafts are not implemented")
+
+    /** Commits a draft as a new coin after the user explicitly chooses to save it. */
+    suspend fun savePhotoAsCoin(notes: String, draft: CoinPhotoDraft): CoinWithImages =
+        throw UnsupportedOperationException("Photo drafts are not implemented")
+
+    /** Attaches a draft to an existing coin using an explicitly confirmed match. */
+    suspend fun attachPhotoToCoin(
+        draft: CoinPhotoDraft,
+        targetCoinId: Long,
+        confirmedMatch: ConfirmedVisualMatch,
+    ): CoinWithImages? = throw UnsupportedOperationException("Photo drafts are not implemented")
+
+    /** Deletes only the temporary photo and its source, leaving collection rows untouched. */
+    suspend fun discardPhoto(draft: CoinPhotoDraft): Unit =
+        throw UnsupportedOperationException("Photo drafts are not implemented")
+
+    suspend fun discardTemporaryPhoto(imageUri: String) {}
 
     suspend fun getCoins(): List<CoinWithImages>
 
@@ -63,51 +88,99 @@ class RoomCoinRepository(
         notes: String,
         imageUri: String,
     ): CoinWithImages {
-        val validatedNotes = notes.trim()
-        val storedImage = storage.save(imageUri)
-        var transactionCompleted = false
-        var savedImageId: Long? = null
-
+        val draft = preparePhoto(imageUri)
         try {
-            val result = transactionRunner.run {
-                val coinId = dao.insertCoin(
-                    CoinEntity(
-                        notes = validatedNotes,
-                        createdAt = clock(),
-                    ),
-                )
-                savedImageId = dao.insertCoinImage(
-                    CoinImageEntity(
-                        coinId = coinId,
-                        fileName = storedImage.fileName,
-                        width = storedImage.width,
-                        height = storedImage.height,
-                        createdAt = clock(),
-                    ),
-                )
-                toCoinWithImages(coinId)
-                    ?: throw CoinRepositoryException("Saved coin could not be read")
-            }
-            transactionCompleted = true
-            savedImageId?.let { imageId ->
-                try {
-                    imageIndexer?.enqueueImage(imageId)
-                } catch (exception: CancellationException) {
-                    throw exception
-                } catch (_: Exception) {
-                    // A committed coin must remain saved when visual indexing cannot start.
-                }
-            }
-            deleteTemporaryImage(imageUri)
-            return result
+            // The legacy entry point retains its background indexing behavior. Draft-based
+            // review saves do not index automatically because grouping requires a decision.
+            return insertCoin(notes, draft, notifyIndexer = true)
         } catch (exception: CancellationException) {
-            if (!transactionCompleted) deleteStoredImage(storedImage.fileName)
             throw exception
         } catch (exception: Exception) {
-            if (!transactionCompleted) deleteStoredImage(storedImage.fileName)
+            discardPhoto(draft)
             if (exception is CoinRepositoryException) throw exception
             throw CoinRepositoryException("Could not save coin and image metadata", exception)
         }
+    }
+
+    override suspend fun preparePhoto(imageUri: String): CoinPhotoDraft {
+        val storedImage = storage.save(imageUri)
+        return CoinPhotoDraft(
+            fileName = storedImage.fileName,
+            width = storedImage.width,
+            height = storedImage.height,
+            sourceUri = imageUri,
+        )
+    }
+
+    override suspend fun savePhotoAsCoin(notes: String, draft: CoinPhotoDraft): CoinWithImages =
+        insertCoin(notes, draft, notifyIndexer = false)
+
+    override suspend fun attachPhotoToCoin(
+        draft: CoinPhotoDraft,
+        targetCoinId: Long,
+        confirmedMatch: ConfirmedVisualMatch,
+    ): CoinWithImages? {
+        var transactionCompleted = false
+        var insertedImageId: Long? = null
+        try {
+            val result = transactionRunner.run {
+                val targetCoin = dao.findCoinById(targetCoinId) ?: return@run null
+                val targetImage = dao.findImageById(confirmedMatch.targetImageId)
+                    ?: return@run null
+                if (targetImage.coinId != targetCoinId) return@run null
+
+                val groupId = targetImage.visualGroupId ?: targetImage.id
+                val imageId = dao.insertCoinImage(
+                    CoinImageEntity(
+                        coinId = targetCoinId,
+                        fileName = draft.fileName,
+                        width = draft.width,
+                        height = draft.height,
+                        createdAt = clock(),
+                        visualGroupId = groupId,
+                    ),
+                )
+                insertedImageId = imageId
+                dao.insertMatchEdge(
+                    VisualMatchEdgeEntity(
+                        sourceImageId = imageId,
+                        targetImageId = targetImage.id,
+                        score = confirmedMatch.score,
+                        method = confirmedMatch.method,
+                        createdAt = clock(),
+                    ),
+                )
+                toCoinWithImages(targetCoin.id)
+                    ?: throw CoinRepositoryException("Attached coin could not be read")
+            }
+            transactionCompleted = true
+            if (result != null) {
+                // The confirmed group and edge are already written. Do not run automatic
+                // grouping for this draft; indexing can be backfilled later.
+                deleteTemporaryImageSafely(draft.sourceUri)
+            }
+            return result
+        } catch (exception: CancellationException) {
+            if (!transactionCompleted) {
+                discardDraftAfterCancellation(draft, insertedImageId)
+            }
+            throw exception
+        } catch (exception: Exception) {
+            if (exception is CoinRepositoryException) throw exception
+            throw CoinRepositoryException("Could not attach photo to coin", exception)
+        }
+    }
+
+    override suspend fun discardPhoto(draft: CoinPhotoDraft) {
+        try {
+            deleteStoredImage(draft.fileName)
+        } finally {
+            deleteTemporaryImageSafely(draft.sourceUri)
+        }
+    }
+
+    override suspend fun discardTemporaryPhoto(imageUri: String) {
+        deleteTemporaryImageSafely(imageUri)
     }
 
     override suspend fun getCoins(): List<CoinWithImages> = try {
@@ -183,6 +256,57 @@ class RoomCoinRepository(
         return true
     }
 
+    private suspend fun insertCoin(
+        notes: String,
+        draft: CoinPhotoDraft,
+        notifyIndexer: Boolean,
+    ): CoinWithImages {
+        val validatedNotes = notes.trim()
+        var savedImageId: Long? = null
+        var transactionCompleted = false
+        try {
+            val result = transactionRunner.run {
+                val coinId = dao.insertCoin(
+                    CoinEntity(
+                        notes = validatedNotes,
+                        createdAt = clock(),
+                    ),
+                )
+                savedImageId = dao.insertCoinImage(
+                    CoinImageEntity(
+                        coinId = coinId,
+                        fileName = draft.fileName,
+                        width = draft.width,
+                        height = draft.height,
+                        createdAt = clock(),
+                    ),
+                )
+                toCoinWithImages(coinId)
+                    ?: throw CoinRepositoryException("Saved coin could not be read")
+            }
+            transactionCompleted = true
+            if (notifyIndexer) {
+                savedImageId?.let { imageId ->
+                    try {
+                        imageIndexer?.enqueueImage(imageId)
+                    } catch (_: Exception) {
+                        // A committed coin must remain saved when visual indexing cannot start.
+                    }
+                }
+            }
+            deleteTemporaryImageSafely(draft.sourceUri)
+            return result
+        } catch (exception: CancellationException) {
+            if (!transactionCompleted) {
+                discardDraftAfterCancellation(draft, savedImageId)
+            }
+            throw exception
+        } catch (exception: Exception) {
+            if (exception is CoinRepositoryException) throw exception
+            throw CoinRepositoryException("Could not save coin and image metadata", exception)
+        }
+    }
+
     private suspend fun toCoinWithImages(coinId: Long): CoinWithImages? {
         val coin = dao.findCoinById(coinId) ?: return null
         val images = dao.findImagesForCoin(coinId).map { it.toDomain() }
@@ -192,13 +316,35 @@ class RoomCoinRepository(
         )
     }
 
-    private suspend fun deleteTemporaryImage(imageUri: String) {
+    private suspend fun discardDraftAfterCancellation(
+        draft: CoinPhotoDraft,
+        imageId: Long? = null,
+    ) {
         try {
-            storage.deleteTemporary(imageUri)
+            withContext(NonCancellable) {
+                val committed = try {
+                    val byId = imageId?.let { dao.findImageById(it) }
+                    byId != null || dao.findImageByFileName(draft.fileName) != null
+                } catch (_: Exception) {
+                    // If existence cannot be determined, preserve the file rather than
+                    // risking a committed row with a missing image.
+                    true
+                }
+                if (!committed) discardPhoto(draft)
+            }
+        } catch (_: Exception) {
+            // Preserve the original cancellation/result if cleanup also fails.
+        }
+    }
+
+    private suspend fun deleteTemporaryImageSafely(imageUri: String?) {
+        if (imageUri.isNullOrBlank()) return
+        try {
+            withContext(NonCancellable) { storage.deleteTemporary(imageUri) }
         } catch (exception: CancellationException) {
             throw exception
         } catch (_: Exception) {
-            // The committed coin must remain usable even if temporary cleanup fails.
+            // Cleanup must not turn a committed save or a committed discard into a failure.
         }
     }
 

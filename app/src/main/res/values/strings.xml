@@ -24,7 +24,7 @@
     <string name="error_camera_permission_denied">Camera permission was denied. You can still choose a photo from files.</string>
     <string name="error_camera">The camera could not capture a photo. Try again or choose from files.</string>
     <string name="error_image_save">This image could not be read or saved. Try another photo.</string>
-    <string name="error_save">The coin could not be saved. Your photo is still selected; try again.</string>
+    <string name="error_save">The photo could not be saved. Your photo is still pending; try again.</string>
     <string name="error_collection">Your saved coins could not be loaded. Try again.</string>
     <string name="retry">Retry</string>
     <string name="coin_default_title">Coin</string>
@@ -51,9 +51,21 @@
     <string name="error_save_notes">The notes could not be saved. Try again.</string>
     <string name="error_delete_coin">The coin could not be deleted. Try again.</string>
     <string name="matching_in_progress">Comparing this photo with your collection…</string>
-    <string name="matching_no_results">No similar coin photos found.</string>
-    <string name="matching_results_title">Possible similar coin photos</string>
+    <string name="matching_no_results">No similarities found.</string>
+    <string name="matching_results_title">Possible similar coins</string>
     <string name="matching_candidate">Photo #%1$d — %2$d%% similar</string>
-    <string name="matching_failed">Photo comparison could not be completed. The coin was saved.</string>
+    <string name="matching_candidate_confidence">%1$d%% similar</string>
+    <string name="matching_failed">Photo comparison could not be completed. Your photo has not been added.</string>
+    <string name="add_photo">Add photo</string>
+    <string name="save_as_new_coin">Save as a new coin</string>
+    <string name="discard_photo">Discard photo</string>
+    <string name="reject_matches">These aren’t matches</string>
+    <string name="matches_rejected_message">Matches rejected. You can save this photo as a new coin or discard it.</string>
+    <string name="attach_to_existing_coin">Attach to this coin</string>
+    <string name="confirm_attach">Confirm attach</string>
+    <string name="confirm_attach_title">Confirm this match?</string>
+    <string name="non_exact_match_confirmation">This is not an exact match. Attach the photo to Coin #%1$d only if it shows the same coin?</string>
+    <string name="no_notes">No notes</string>
+    <string name="photo_saved">Photo saved.</string>
     <string name="back_to_collection">Back to collection</string>
 </resources>

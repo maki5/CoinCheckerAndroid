@@ -7,10 +7,13 @@ import com.coinchecker.android.data.local.CoinImageIndexer
 import com.coinchecker.android.data.local.CoinRepositoryException
 import com.coinchecker.android.data.local.CoinTransactionRunner
 import com.coinchecker.android.data.local.RoomCoinRepository
+import com.coinchecker.android.data.local.VisualMatchEdgeEntity
 import com.coinchecker.android.data.storage.CoinImageStorage
 import com.coinchecker.android.data.storage.CoinImageStorageException
 import com.coinchecker.android.data.storage.StoredCoinImage
+import com.coinchecker.android.domain.ConfirmedVisualMatch
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -151,6 +154,109 @@ class RoomCoinRepositoryTest {
         assertNull(repository.getCoin(saved.coin.id))
     }
 
+    @Test
+    fun `photo draft is not collected until explicitly saved`() = runBlocking {
+        val dao = FakeCoinDao()
+        val repository = repository(dao, FakeCoinImageStorage())
+
+        val draft = repository.preparePhoto("content://photos/draft")
+
+        assertTrue(dao.coins.isEmpty())
+        assertTrue(dao.images.isEmpty())
+
+        val saved = repository.savePhotoAsCoin("Notes", draft)
+
+        assertEquals(1, dao.coins.size)
+        assertEquals(draft.fileName, saved.images.single().fileName)
+    }
+
+    @Test
+    fun `confirmed attach adds a grouped image and edge to the existing coin`() = runBlocking {
+        val dao = FakeCoinDao()
+        val repository = repository(dao, FakeCoinImageStorage())
+        val existing = repository.addCoin("Existing", "content://photos/existing")
+        val draft = repository.preparePhoto("content://photos/new")
+        val targetImage = existing.images.single()
+
+        val attached = repository.attachPhotoToCoin(
+            draft = draft,
+            targetCoinId = existing.coin.id,
+            confirmedMatch = ConfirmedVisualMatch(
+                targetImageId = targetImage.id,
+                score = 0.72f,
+                method = "ORB_RANSAC",
+            ),
+        )
+
+        assertEquals(1, dao.coins.size)
+        assertEquals(2, attached?.images?.size)
+        assertEquals("Existing", attached?.coin?.notes)
+        val newImage = requireNotNull(attached?.images?.first { it.fileName == draft.fileName })
+        assertEquals(targetImage.id, newImage.visualGroupId)
+        assertEquals(1, dao.matchEdges.size)
+        assertEquals(newImage.id, dao.matchEdges.single().sourceImageId)
+        assertEquals(targetImage.id, dao.matchEdges.single().targetImageId)
+    }
+
+    @Test
+    fun `discarding a draft leaves collection rows untouched`() = runBlocking {
+        val dao = FakeCoinDao()
+        val storage = FakeCoinImageStorage()
+        val repository = repository(dao, storage)
+        val existing = repository.addCoin("Existing", "content://photos/existing")
+        val draft = repository.preparePhoto("content://photos/new")
+
+        repository.discardPhoto(draft)
+
+        assertEquals(1, dao.coins.size)
+        assertEquals(existing.coin.id, dao.coins.keys.single())
+        assertEquals(listOf(draft.fileName), storage.deletedFiles)
+        assertEquals("content://photos/new", storage.temporaryUri)
+    }
+
+    @Test
+    fun `attach with a missing target leaves the draft available`() = runBlocking {
+        val dao = FakeCoinDao()
+        val storage = FakeCoinImageStorage()
+        val repository = repository(dao, storage)
+        val existing = repository.addCoin("Existing", "content://photos/existing")
+        val draft = repository.preparePhoto("content://photos/new")
+
+        val result = repository.attachPhotoToCoin(
+            draft = draft,
+            targetCoinId = 999L,
+            confirmedMatch = ConfirmedVisualMatch(
+                targetImageId = existing.images.single().id,
+                score = 0.5f,
+                method = "ORB_RANSAC",
+            ),
+        )
+
+        assertNull(result)
+        assertEquals(1, dao.coins.size)
+        assertTrue(storage.deletedFiles.isEmpty())
+    }
+
+    @Test
+    fun `cancellation preserves a draft referenced by a surviving row`() = runBlocking {
+        val dao = FakeCoinDao()
+        val storage = FakeCoinImageStorage()
+        val repository = RoomCoinRepository(
+            dao = dao,
+            storage = storage,
+            transactionRunner = CancelAfterBlockTransactionRunner(),
+            clock = { 1_000L },
+        )
+        val draft = repository.preparePhoto("content://photos/cancelled")
+
+        assertThrows(CancellationException::class.java) {
+            runBlocking { repository.savePhotoAsCoin("Notes", draft) }
+        }
+
+        assertEquals(1, dao.images.size)
+        assertTrue(storage.deletedFiles.isEmpty())
+    }
+
     private fun repository(
         dao: CoinDao,
         storage: CoinImageStorage,
@@ -167,9 +273,17 @@ class RoomCoinRepositoryTest {
         override suspend fun <T> run(block: suspend () -> T): T = block()
     }
 
+    private class CancelAfterBlockTransactionRunner : CoinTransactionRunner {
+        override suspend fun <T> run(block: suspend () -> T): T {
+            block()
+            throw CancellationException("cancelled after block")
+        }
+    }
+
     private class FakeCoinDao : CoinDao {
         val coins = mutableMapOf<Long, CoinEntity>()
         val images = mutableMapOf<Long, CoinImageEntity>()
+        val matchEdges = mutableListOf<VisualMatchEdgeEntity>()
         var failOnImageInsert = false
         private var nextCoinId = 1L
         private var nextImageId = 1L
@@ -185,6 +299,11 @@ class RoomCoinRepositoryTest {
             val id = nextImageId++
             images[id] = image.copy(id = id)
             return id
+        }
+
+        override suspend fun insertMatchEdge(edge: VisualMatchEdgeEntity) {
+            matchEdges.removeAll { it.sourceImageId == edge.sourceImageId && it.targetImageId == edge.targetImageId }
+            matchEdges += edge
         }
 
         override suspend fun updateCoin(coin: CoinEntity): Int {
@@ -213,6 +332,11 @@ class RoomCoinRepositoryTest {
         override suspend fun findImagesForCoin(coinId: Long): List<CoinImageEntity> =
             images.values.filter { it.coinId == coinId }
                 .sortedWith(compareBy<CoinImageEntity> { it.createdAt }.thenBy { it.id })
+
+        override suspend fun findImageById(imageId: Long): CoinImageEntity? = images[imageId]
+
+        override suspend fun findImageByFileName(fileName: String): CoinImageEntity? =
+            images.values.firstOrNull { it.fileName == fileName }
     }
 
     private class FakeCoinImageIndexer : CoinImageIndexer {
