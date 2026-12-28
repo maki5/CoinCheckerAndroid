@@ -354,6 +354,79 @@ class RoomCoinRepositoryTest {
         assertTrue(storage.deletedFiles.isEmpty())
     }
 
+    @Test
+    fun `coin pages reject invalid limits and offsets`() = runBlocking {
+        val repository = repository(FakeCoinDao(), FakeCoinImageStorage())
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.getCoinsPage(limit = 0, offset = 0) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.getCoinsPage(limit = 1, offset = -1) }
+        }
+        Unit
+    }
+
+    @Test
+    fun `large collections preserve pagination with batched image reads`() = runBlocking {
+        val repository = repository(FakeCoinDao(), FakeCoinImageStorage())
+        repeat(250) { index ->
+            repository.addCoin("Coin $index", "content://photos/$index")
+        }
+
+        val page = repository.getCoinsPage(limit = 20, offset = 200)
+
+        assertEquals(20, page.size)
+        assertEquals(50L, page.first().coin.id)
+        assertEquals(31L, page.last().coin.id)
+        assertEquals(250, repository.getCoins().size)
+    }
+
+    @Test
+    fun `large page reads chunk coin ids for SQLite variable limits`() = runBlocking {
+        val dao = FakeCoinDao()
+        repeat(1_001) { index ->
+            val coinId = dao.insertCoin(CoinEntity(notes = "Coin $index", createdAt = index.toLong()))
+            dao.insertCoinImage(
+                CoinImageEntity(
+                    coinId = coinId,
+                    fileName = "image_$index.jpg",
+                    width = 1,
+                    height = 1,
+                    createdAt = index.toLong(),
+                ),
+            )
+        }
+        val repository = repository(dao, FakeCoinImageStorage())
+
+        val page = repository.getCoinsPage(limit = 1_000, offset = 0)
+
+        assertEquals(1_000, page.size)
+        assertEquals(900, dao.maxImageQueryBatchSize)
+    }
+
+    @Test
+    fun `stored match edges retain their score and method`() = runBlocking {
+        val dao = FakeCoinDao()
+        val repository = repository(dao, FakeCoinImageStorage(), visualMatchDao = FakeVisualMatchDao(dao))
+        val first = repository.addCoin("First", "content://photos/first")
+        val second = repository.addCoin("Second", "content://photos/second")
+        dao.matchEdges += VisualMatchEdgeEntity(
+            sourceImageId = first.images.single().id,
+            targetImageId = second.images.single().id,
+            score = 0.73f,
+            method = "ORB_RANSAC",
+            createdAt = 1_000L,
+        )
+
+        val candidate = repository.getDuplicateCandidates().single()
+
+        assertEquals(0.73f, candidate.score)
+        assertEquals("ORB_RANSAC", candidate.method)
+        assertEquals(first.images.single().id, candidate.sourceImage.id)
+        assertEquals(second.images.single().id, candidate.targetImage.id)
+    }
+
     private fun repository(
         dao: CoinDao,
         storage: CoinImageStorage,
@@ -384,6 +457,7 @@ class RoomCoinRepositoryTest {
         val images = mutableMapOf<Long, CoinImageEntity>()
         val matchEdges = mutableListOf<VisualMatchEdgeEntity>()
         var failOnImageInsert = false
+        var maxImageQueryBatchSize = 0
         private var nextCoinId = 1L
         private var nextImageId = 1L
 
@@ -441,6 +515,18 @@ class RoomCoinRepositoryTest {
             images.values.filter { it.coinId == coinId }
                 .sortedWith(compareBy<CoinImageEntity> { it.createdAt }.thenBy { it.id })
 
+        override suspend fun findAllImages(): List<CoinImageEntity> =
+            images.values.sortedWith(
+                compareBy<CoinImageEntity> { it.coinId }.thenBy { it.createdAt }.thenBy { it.id },
+            )
+
+        override suspend fun findImagesForCoins(coinIds: List<Long>): List<CoinImageEntity> {
+            maxImageQueryBatchSize = maxOf(maxImageQueryBatchSize, coinIds.size)
+            return images.values.filter { it.coinId in coinIds }.sortedWith(
+                compareBy<CoinImageEntity> { it.coinId }.thenBy { it.createdAt }.thenBy { it.id },
+            )
+        }
+
         override suspend fun findImageById(imageId: Long): CoinImageEntity? = images[imageId]
 
         override suspend fun findImageByFileName(fileName: String): CoinImageEntity? =
@@ -485,9 +571,14 @@ class RoomCoinRepositoryTest {
 
         override suspend fun findFeature(imageId: Long): ImageFeatureEntity? = null
 
+        override suspend fun deleteFeature(imageId: Long) = Unit
+
         override suspend fun upsertFeature(feature: ImageFeatureEntity) = Unit
 
         override suspend fun findImagesNeedingFeatures(algorithmVersion: Int): List<CoinImageEntity> =
+            emptyList()
+
+        override suspend fun findFeatures(algorithmVersion: Int): List<ImageFeatureEntity> =
             emptyList()
     }
 

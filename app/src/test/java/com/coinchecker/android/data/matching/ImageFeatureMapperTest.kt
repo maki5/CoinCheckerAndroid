@@ -1,6 +1,7 @@
 package com.coinchecker.android.data.matching
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -32,5 +33,27 @@ class ImageFeatureMapperTest {
         assertEquals(features.descriptorRows, restored.descriptorRows)
         assertEquals(features.descriptorCols, restored.descriptorCols)
         assertEquals(features.perceptualHash, restored.perceptualHash)
+    }
+
+    @Test
+    fun corruptDescriptorMetadataIsRejected() {
+        val entity = ImageFeatureMapper.toEntity(
+            ExtractedImageFeatures(
+                imageWidth = 640,
+                imageHeight = 480,
+                keypoints = emptyList(),
+                descriptorBytes = ByteArray(64),
+                descriptorRows = 2,
+                descriptorCols = 32,
+                perceptualHash = 1L,
+            ),
+            imageId = 42L,
+            updatedAt = 99L,
+        ).copy(descriptorBytes = ByteArray(3))
+
+        assertThrows(ImageMatchingException::class.java) {
+            ImageFeatureMapper.toFeatures(entity)
+        }
+        Unit
     }
 }

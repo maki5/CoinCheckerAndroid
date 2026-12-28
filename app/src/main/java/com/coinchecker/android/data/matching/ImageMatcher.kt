@@ -128,7 +128,12 @@ class ImageMatcher {
             val goodMatches = ArrayList<DMatch>()
             for (entry in knnMatches) {
                 val pair = entry.toArray()
-                if (pair.size >= 2 && pair[0].distance < thresholds.ratioTestThreshold * pair[1].distance) {
+                if (pair.size >= 2 && passesRatioTest(
+                        pair[0].distance,
+                        pair[1].distance,
+                        thresholds.ratioTestThreshold,
+                    )
+                ) {
                     goodMatches += pair[0]
                 }
             }
@@ -193,9 +198,11 @@ class ImageMatcher {
                     val confidence = (inlierRatio * countFactor).coerceIn(0f, 1f)
                     val homographyValues = DoubleArray(9)
                     estimated.get(0, 0, homographyValues)
-                    val isMatch = inlierCount >= thresholds.minInlierCount &&
-                        inlierRatio >= thresholds.minInlierRatio &&
-                        confidence >= thresholds.minConfidence
+                    val isMatch = thresholds.isMatch(
+                        inlierCount = inlierCount,
+                        goodMatchCount = goodMatches.size,
+                        confidence = confidence,
+                    )
                     return MatchResult(
                         status = if (isMatch) MatchStatus.MATCH else MatchStatus.NO_MATCH,
                         confidence = confidence,

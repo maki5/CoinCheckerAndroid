@@ -25,6 +25,20 @@ class AndroidCoinImageStorage(
 ) : CoinImageStorage {
     private val appContext = context.applicationContext
 
+    init {
+        // A process can die after compression but before the atomic rename. Remove only
+        // old temporary files so an active save owned by another storage instance is safe.
+        val cutoff = System.currentTimeMillis() - STALE_TEMP_FILE_AGE_MS
+        runCatching {
+            File(appContext.filesDir, IMAGES_DIRECTORY).listFiles { file ->
+                file.isFile &&
+                    file.name.startsWith(TEMP_OUTPUT_PREFIX) &&
+                    file.name.endsWith(TEMP_FILE_SUFFIX) &&
+                    file.lastModified() < cutoff
+            }?.forEach { it.delete() }
+        }
+    }
+
     override suspend fun save(imageUri: String): StoredCoinImage {
         var storedFile: File? = null
         try {
@@ -127,8 +141,8 @@ class AndroidCoinImageStorage(
 
     private fun imagesDirectory(): File {
         val directory = File(appContext.filesDir, IMAGES_DIRECTORY)
-        check(directory.exists() || directory.mkdirs()) {
-            IOException("Could not create private image directory")
+        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+            throw IOException("Could not create private image directory")
         }
         return directory
     }
@@ -239,5 +253,8 @@ class AndroidCoinImageStorage(
         const val IMAGES_DIRECTORY = "coin_images"
         const val MAX_IMAGE_DIMENSION = 1600
         const val JPEG_QUALITY = 85
+        const val TEMP_OUTPUT_PREFIX = "coin_output_"
+        const val TEMP_FILE_SUFFIX = ".tmp"
+        const val STALE_TEMP_FILE_AGE_MS = 60 * 60 * 1000L
     }
 }

@@ -36,6 +36,23 @@ Test dependencies and the instrumentation runner are configured in `app/build.gr
 - Unit tests: `./gradlew testDebugUnitTest`
 - Instrumentation tests: `./gradlew connectedDebugAndroidTest` (requires a running device/emulator)
 
+The suite covers repository CRUD and pagination (including a 250-entry collection), coin identity/grouping,
+matching thresholds and duplicate-review decisions, navigation, Room reopen/migration paths, real image
+storage, corrupt images, resized images, interrupted temporary writes, and corrupt cached features.
+The image fixtures and their CC0 attribution are in `app/src/androidTest/assets/coin_samples/`.
+
+### Remaining test and matching limitations
+
+- Camera permission denial is tested at the ViewModel boundary; the suite does not revoke the system
+  permission programmatically. Process-death interruption is not simulated; cancellation and stale
+  temporary-write cleanup are tested separately.
+- The ALL view uses pagination. Search and grouped views intentionally load a complete snapshot, so very
+  large collections can use more memory and take longer to refresh. Startup cache validation is
+  asynchronous; only missing, old, or corrupt entries require image decoding.
+- Matching is limited to the same visible coin design and side. It compares one representative per visual
+  group and does not infer physical-coin identity, country, denomination, or opposite-side identity.
+  Thresholds still need validation with real captures, especially occlusion and heavy perspective changes.
+
 ### Makefile
 
 Run `make help` for the complete target list. The Makefile uses JDK 17 and defaults to the existing `test_device` AVD. Override `AVD_NAME`, `DEVICE_SERIAL`, `ANDROID_HOME`, or `JAVA_HOME` on the command line when needed.

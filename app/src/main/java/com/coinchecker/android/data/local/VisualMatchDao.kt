@@ -42,6 +42,9 @@ interface VisualMatchDao {
     @Query("SELECT * FROM image_features WHERE imageId = :imageId")
     suspend fun findFeature(imageId: Long): ImageFeatureEntity?
 
+    @Query("DELETE FROM image_features WHERE imageId = :imageId")
+    suspend fun deleteFeature(imageId: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFeature(feature: ImageFeatureEntity)
 
@@ -51,4 +54,7 @@ interface VisualMatchDao {
             "WHERE f.imageId IS NULL OR f.algorithmVersion <> :algorithmVersion ORDER BY ci.id",
     )
     suspend fun findImagesNeedingFeatures(algorithmVersion: Int): List<CoinImageEntity>
+
+    @Query("SELECT * FROM image_features WHERE algorithmVersion = :algorithmVersion ORDER BY imageId")
+    suspend fun findFeatures(algorithmVersion: Int): List<ImageFeatureEntity>
 }

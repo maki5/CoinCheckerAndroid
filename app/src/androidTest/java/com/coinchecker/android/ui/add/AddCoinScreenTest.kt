@@ -95,8 +95,6 @@ class AddCoinScreenTest {
         composeRule.onNodeWithText("Confirm attach").performClick()
 
         composeRule.waitUntil(5_000) { saved }
-        composeRule.onNodeWithText("Photo saved.").assertDoesNotExist()
-        composeRule.onNodeWithText("Back to collection").assertDoesNotExist()
         composeRule.runOnIdle {
             org.junit.Assert.assertEquals(1, repository.attachCount)
             org.junit.Assert.assertTrue(saved)

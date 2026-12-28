@@ -38,6 +38,12 @@ interface CoinDao {
     @Query("SELECT * FROM coin_images WHERE coinId = :coinId ORDER BY createdAt ASC, id ASC")
     suspend fun findImagesForCoin(coinId: Long): List<CoinImageEntity>
 
+    @Query("SELECT * FROM coin_images ORDER BY coinId ASC, createdAt ASC, id ASC")
+    suspend fun findAllImages(): List<CoinImageEntity>
+
+    @Query("SELECT * FROM coin_images WHERE coinId IN (:coinIds) ORDER BY coinId ASC, createdAt ASC, id ASC")
+    suspend fun findImagesForCoins(coinIds: List<Long>): List<CoinImageEntity>
+
     @Query("SELECT * FROM coin_images WHERE id = :imageId")
     suspend fun findImageById(imageId: Long): CoinImageEntity?
 
