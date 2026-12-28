@@ -244,8 +244,6 @@ private fun CoinDetailContent(
                 label = { Text(text = stringResource(R.string.title_label)) },
                 enabled = !isSaving && !isDeleting && !isDeletingImage,
                 singleLine = true,
-                isError = error == CoinDetailError.TITLE_REQUIRED ||
-                    error == CoinDetailError.DUPLICATE_TITLE,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -380,6 +378,4 @@ private fun CoinDetailError.messageResource(): Int = when (this) {
     CoinDetailError.SAVE_FAILED -> R.string.error_save_title
     CoinDetailError.DELETE_FAILED -> R.string.error_delete_coin
     CoinDetailError.DELETE_IMAGE_FAILED -> R.string.error_delete_photo
-    CoinDetailError.TITLE_REQUIRED -> R.string.error_title_required
-    CoinDetailError.DUPLICATE_TITLE -> R.string.error_duplicate_title
 }

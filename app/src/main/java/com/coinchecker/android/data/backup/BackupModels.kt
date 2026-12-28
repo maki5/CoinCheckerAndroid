@@ -7,11 +7,13 @@ import com.coinchecker.android.data.local.CoinImageEntity
 import com.coinchecker.android.data.local.ImageFeatureEntity
 import com.coinchecker.android.data.local.VisualMatchEdgeEntity
 import java.io.File
-import java.util.Locale
 
 const val COIN_BACKUP_FORMAT_VERSION = 1
 const val COIN_BACKUP_MANIFEST_ENTRY = "manifest.bin"
 const val COIN_BACKUP_IMAGE_ENTRY_PREFIX = "images/"
+
+// Schemas 7 and 8 have the same backup data representation; only coin constraints change.
+private val SUPPORTED_BACKUP_DATABASE_VERSIONS = setOf(7, COIN_DATABASE_VERSION)
 
 open class BackupException(
     message: String,
@@ -70,7 +72,7 @@ data class CoinBackupSnapshot(
         )
 
     fun validate() {
-        if (databaseVersion != COIN_DATABASE_VERSION) {
+        if (databaseVersion !in SUPPORTED_BACKUP_DATABASE_VERSIONS) {
             throw BackupUnsupportedException(
                 "This backup uses database schema $databaseVersion; this app supports $COIN_DATABASE_VERSION",
             )
@@ -83,14 +85,9 @@ data class CoinBackupSnapshot(
         }
 
         val coinIds = mutableSetOf<Long>()
-        val titles = mutableSetOf<String>()
         coins.forEach { coin ->
             if (coin.id <= 0L) throw BackupFormatException("Backup contains an invalid coin ID")
             if (!coinIds.add(coin.id)) throw BackupFormatException("Backup contains duplicate coin IDs")
-            if (coin.title.isBlank()) throw BackupFormatException("Backup contains a blank coin title")
-            if (!titles.add(coin.title.lowercase(Locale.ROOT))) {
-                throw BackupFormatException("Backup contains duplicate coin titles")
-            }
         }
 
         val fileNames = mutableSetOf<String>()

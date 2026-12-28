@@ -14,8 +14,6 @@
     <string name="selected_photo_description">Selected coin photo preview</string>
     <string name="photo_placeholder">Add a photo to get started</string>
     <string name="title_label">Title</string>
-    <string name="error_title_required">Enter a title before saving.</string>
-    <string name="error_duplicate_title">A coin with this title already exists. Choose a different title.</string>
     <string name="save_coin">Save coin</string>
     <string name="error_no_image">Add a photo before saving the coin.</string>
     <string name="error_camera_permission_denied">Camera permission was denied. You can still choose a photo from files.</string>

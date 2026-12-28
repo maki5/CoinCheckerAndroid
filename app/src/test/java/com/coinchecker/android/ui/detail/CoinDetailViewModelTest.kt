@@ -48,20 +48,21 @@ class CoinDetailViewModelTest {
     }
 
     @Test
-    fun `blank title shows a required error and preserves the saved coin`() = runTest {
+    fun `blank title is saved`() = runTest {
         val repository = InMemoryCoinRepository(listOf(coin(1L, "Before")))
         val viewModel = CoinDetailViewModel(1L, repository)
         viewModel.updateTitle("  ")
 
         viewModel.saveTitle()
 
-        assertEquals(CoinDetailError.TITLE_REQUIRED, viewModel.uiState.value.error)
-        assertFalse(viewModel.uiState.value.isSaved)
-        assertEquals("Before", repository.getCoin(1L)?.coin?.title)
+        assertTrue(viewModel.uiState.value.isSaved)
+        assertNull(viewModel.uiState.value.error)
+        assertEquals("", viewModel.uiState.value.coin?.coin?.title)
+        assertEquals("", repository.getCoin(1L)?.coin?.title)
     }
 
     @Test
-    fun `duplicate title shows a recoverable error without changing either coin`() = runTest {
+    fun `duplicate title is saved without changing the other coin`() = runTest {
         val repository = InMemoryCoinRepository(
             listOf(coin(1L, "Before"), coin(2L, "Other")),
         )
@@ -70,10 +71,9 @@ class CoinDetailViewModelTest {
 
         viewModel.saveTitle()
 
-        assertEquals(CoinDetailError.DUPLICATE_TITLE, viewModel.uiState.value.error)
+        assertTrue(viewModel.uiState.value.isSaved)
         assertEquals("other", viewModel.uiState.value.title)
-        assertFalse(viewModel.uiState.value.isSaved)
-        assertEquals("Before", repository.getCoin(1L)?.coin?.title)
+        assertEquals("other", repository.getCoin(1L)?.coin?.title)
         assertEquals("Other", repository.getCoin(2L)?.coin?.title)
     }
 

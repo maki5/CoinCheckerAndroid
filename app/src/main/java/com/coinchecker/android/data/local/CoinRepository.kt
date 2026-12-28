@@ -91,11 +91,6 @@ open class CoinRepositoryException(
     cause: Throwable? = null,
 ) : Exception(message, cause)
 
-class CoinTitleRequiredException : CoinRepositoryException("Coin title is required")
-
-class DuplicateCoinTitleException(title: String) :
-    CoinRepositoryException("A coin with this title already exists: $title")
-
 interface CoinTransactionRunner {
     suspend fun <T> run(block: suspend () -> T): T
 }
@@ -371,7 +366,6 @@ class RoomCoinRepository(
         return try {
             transactionRunner.run {
                 val coin = dao.findCoinById(coinId) ?: return@run null
-                ensureTitleAvailable(validatedTitle, excludingCoinId = coinId)
                 dao.updateCoin(coin.copy(title = validatedTitle))
                 toCoinWithImages(coinId)
             }
@@ -379,7 +373,6 @@ class RoomCoinRepository(
             throw exception
         } catch (exception: Exception) {
             if (exception is CoinRepositoryException) throw exception
-            if (exception.isDuplicateTitleConstraint()) throw DuplicateCoinTitleException(validatedTitle)
             throw CoinRepositoryException("Could not update coin", exception)
         }
     }
@@ -444,7 +437,6 @@ class RoomCoinRepository(
         var transactionCompleted = false
         try {
             val result = transactionRunner.run {
-                ensureTitleAvailable(validatedTitle)
                 val coinId = dao.insertCoin(
                     CoinEntity(
                         title = validatedTitle,
@@ -482,29 +474,11 @@ class RoomCoinRepository(
             throw exception
         } catch (exception: Exception) {
             if (exception is CoinRepositoryException) throw exception
-            if (exception.isDuplicateTitleConstraint()) throw DuplicateCoinTitleException(validatedTitle)
             throw CoinRepositoryException("Could not save coin and image metadata", exception)
         }
     }
 
-    private fun validateTitle(title: String): String {
-        val validatedTitle = title.trim()
-        if (validatedTitle.isEmpty()) throw CoinTitleRequiredException()
-        return validatedTitle
-    }
-
-    private suspend fun ensureTitleAvailable(title: String, excludingCoinId: Long? = null) {
-        val duplicate = dao.findCoins().any { coin ->
-            coin.id != excludingCoinId && coin.title.equals(title, ignoreCase = true)
-        }
-        if (duplicate) throw DuplicateCoinTitleException(title)
-    }
-
-    private fun Throwable.isDuplicateTitleConstraint(): Boolean {
-        val constraintMessage = message.orEmpty()
-        return constraintMessage.contains("UNIQUE", ignoreCase = true) &&
-            constraintMessage.contains("title", ignoreCase = true)
-    }
+    private fun validateTitle(title: String): String = title.trim()
 
     private suspend fun toCoinWithImages(coinId: Long): CoinWithImages? {
         val coin = dao.findCoinById(coinId) ?: return null

@@ -7,8 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.coinchecker.android.data.local.CoinDatabase
 import com.coinchecker.android.data.local.CoinRepository
 import com.coinchecker.android.data.local.CoinRepositoryException
-import com.coinchecker.android.data.local.CoinTitleRequiredException
-import com.coinchecker.android.data.local.DuplicateCoinTitleException
 import com.coinchecker.android.data.local.RoomCoinRepository
 import com.coinchecker.android.data.matching.CoinMatchCandidate
 import com.coinchecker.android.data.matching.CoinMatchingServiceApi
@@ -36,8 +34,6 @@ enum class AddCoinError {
     CAMERA_ERROR,
     IMAGE_SAVE_FAILED,
     SAVE_FAILED,
-    TITLE_REQUIRED,
-    DUPLICATE_TITLE,
 }
 
 enum class MatchingUiStatus {
@@ -234,11 +230,6 @@ class AddCoinViewModel(
         ) {
             return
         }
-        if (snapshot.title.isBlank()) {
-            _uiState.update { it.copy(error = AddCoinError.TITLE_REQUIRED) }
-            return
-        }
-
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, error = null) }
             saveTransactionStarted = true
@@ -253,12 +244,6 @@ class AddCoinViewModel(
             } catch (_: CoinImageStorageException) {
                 saveTransactionStarted = false
                 _uiState.update { it.copy(isSaving = false, error = AddCoinError.IMAGE_SAVE_FAILED) }
-            } catch (_: CoinTitleRequiredException) {
-                saveTransactionStarted = false
-                _uiState.update { it.copy(isSaving = false, error = AddCoinError.TITLE_REQUIRED) }
-            } catch (_: DuplicateCoinTitleException) {
-                saveTransactionStarted = false
-                _uiState.update { it.copy(isSaving = false, error = AddCoinError.DUPLICATE_TITLE) }
             } catch (_: CoinRepositoryException) {
                 saveTransactionStarted = false
                 _uiState.update { it.copy(isSaving = false, error = AddCoinError.SAVE_FAILED) }

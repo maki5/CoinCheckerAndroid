@@ -1,11 +1,11 @@
 # CoinCheckerAndroid
 
-An Android app for building a local coin collection from photos and required, unique titles.
+An Android app for building a local coin collection from photos and optional titles.
 
 ## Scope
 
 - Take photos with the camera or choose existing photos.
-- Store coin photos and required, unique titles locally.
+- Store coin photos and optional titles locally; titles may be blank or duplicated.
 - Browse saved coin photos and titles.
 
 ## Changelog

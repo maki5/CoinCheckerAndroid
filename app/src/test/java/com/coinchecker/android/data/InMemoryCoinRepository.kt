@@ -2,8 +2,6 @@ package com.coinchecker.android.data
 
 import com.coinchecker.android.data.local.CoinRepository
 import com.coinchecker.android.data.local.CoinRepositoryException
-import com.coinchecker.android.data.local.CoinTitleRequiredException
-import com.coinchecker.android.data.local.DuplicateCoinTitleException
 import com.coinchecker.android.domain.ConfirmedVisualMatch
 import com.coinchecker.android.domain.Coin
 import com.coinchecker.android.domain.CoinCollectionSummary
@@ -58,7 +56,6 @@ class InMemoryCoinRepository(
 
     override suspend fun savePhotoAsCoin(title: String, draft: CoinPhotoDraft): CoinWithImages {
         val validatedTitle = validateTitle(title)
-        ensureTitleAvailable(validatedTitle)
         beforeSaveDraft?.invoke()
         if (failOnSaveDraft) throw CoinRepositoryException("save draft failed")
         val coinId = nextCoinId++
@@ -147,7 +144,6 @@ class InMemoryCoinRepository(
         if (failOnUpdate) throw CoinRepositoryException("update failed")
         val index = coins.indexOfFirst { it.coin.id == coinId }
         if (index < 0) return null
-        ensureTitleAvailable(validatedTitle, excludingCoinId = coinId)
         val updated = coins[index].copy(
             coin = coins[index].coin.copy(title = validatedTitle),
         )
@@ -177,16 +173,5 @@ class InMemoryCoinRepository(
         return true
     }
 
-    private fun validateTitle(title: String): String {
-        val validatedTitle = title.trim()
-        if (validatedTitle.isEmpty()) throw CoinTitleRequiredException()
-        return validatedTitle
-    }
-
-    private fun ensureTitleAvailable(title: String, excludingCoinId: Long? = null) {
-        val duplicate = coins.any { coin ->
-            coin.coin.id != excludingCoinId && coin.coin.title.equals(title, ignoreCase = true)
-        }
-        if (duplicate) throw DuplicateCoinTitleException(title)
-    }
+    private fun validateTitle(title: String): String = title.trim()
 }

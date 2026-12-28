@@ -14,8 +14,6 @@
     <string name="selected_photo_description">Previzualizarea fotografiei selectate a monedei</string>
     <string name="photo_placeholder">Adaugă o fotografie pentru a începe</string>
     <string name="title_label">Titlu</string>
-    <string name="error_title_required">Introdu un titlu înainte de salvare.</string>
-    <string name="error_duplicate_title">Există deja o monedă cu acest titlu. Alege un alt titlu.</string>
     <string name="save_coin">Salvează moneda</string>
     <string name="error_no_image">Adaugă o fotografie înainte de a salva moneda.</string>
     <string name="error_camera_permission_denied">Permisiunea camerei a fost refuzată. Poți alege totuși o fotografie din fișiere.</string>
