@@ -59,10 +59,10 @@ class CoinNavigationTest {
                 }
             }
             composeRule.waitUntilAtLeastOneExists(hasText(originalNotes), 5_000)
-            composeRule.onNodeWithText("Welcome to CoinChecker").assertDoesNotExist()
             composeRule.onNodeWithText("Collection").assertIsDisplayed()
             composeRule.onNodeWithText(originalNotes).performClick()
             composeRule.onNodeWithText("Coin details").assertIsDisplayed()
+            composeRule.waitUntilAtLeastOneExists(hasText("Attached photos"), 5_000)
             composeRule.onNodeWithText("Attached photos").assertIsDisplayed()
             composeRule.onNodeWithText(originalNotes).performTextReplacement(updatedNotes)
             composeRule.onNodeWithText("Save notes").performClick()

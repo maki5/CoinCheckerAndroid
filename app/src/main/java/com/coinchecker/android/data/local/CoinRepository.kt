@@ -207,7 +207,9 @@ class RoomCoinRepository(
     }
 
     override suspend fun getCoins(): List<CoinWithImages> = try {
-        dao.findCoins().mapNotNull { coin -> toCoinWithImages(coin.id) }
+        val coins = dao.findCoins()
+        val imagesByCoinId = dao.findAllImages().groupBy { it.coinId }
+        coins.map { coin -> toCoinWithImages(coin, imagesByCoinId[coin.id].orEmpty()) }
     } catch (exception: CancellationException) {
         throw exception
     } catch (exception: Exception) {
@@ -218,7 +220,13 @@ class RoomCoinRepository(
         require(limit > 0) { "Page size must be positive" }
         require(offset >= 0) { "Page offset cannot be negative" }
         return try {
-            dao.findCoinsPage(limit, offset).mapNotNull { coin -> toCoinWithImages(coin.id) }
+            val coins = dao.findCoinsPage(limit, offset)
+            if (coins.isEmpty()) {
+                emptyList()
+            } else {
+                val imagesByCoinId = findImagesForCoinPage(coins.map { it.id }).groupBy { it.coinId }
+                coins.map { coin -> toCoinWithImages(coin, imagesByCoinId[coin.id].orEmpty()) }
+            }
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
@@ -258,19 +266,20 @@ class RoomCoinRepository(
     override suspend fun getDuplicateCandidates(): List<CoinDuplicateCandidate> {
         val coins = getCoins()
         val coinsById = coins.associateBy { it.coin.id }
+        val imagesById = coins.flatMap { it.images }.associateBy { it.id }
         val candidates = linkedMapOf<String, CoinDuplicateCandidate>()
 
         try {
             visualMatchDao?.findAllMatchEdges().orEmpty().forEach { edge ->
-                val sourceEntity = dao.findImageById(edge.sourceImageId) ?: return@forEach
-                val targetEntity = dao.findImageById(edge.targetImageId) ?: return@forEach
-                val sourceCoin = coinsById[sourceEntity.coinId] ?: return@forEach
-                val targetCoin = coinsById[targetEntity.coinId] ?: return@forEach
+                val sourceImage = imagesById[edge.sourceImageId] ?: return@forEach
+                val targetImage = imagesById[edge.targetImageId] ?: return@forEach
+                val sourceCoin = coinsById[sourceImage.coinId] ?: return@forEach
+                val targetCoin = coinsById[targetImage.coinId] ?: return@forEach
                 val candidate = CoinDuplicateCandidate(
                     sourceCoin = sourceCoin,
-                    sourceImage = sourceEntity.toDomain(),
+                    sourceImage = sourceImage,
                     targetCoin = targetCoin,
-                    targetImage = targetEntity.toDomain(),
+                    targetImage = targetImage,
                     score = edge.score,
                     method = edge.method,
                 )
@@ -416,12 +425,22 @@ class RoomCoinRepository(
 
     private suspend fun toCoinWithImages(coinId: Long): CoinWithImages? {
         val coin = dao.findCoinById(coinId) ?: return null
-        val images = dao.findImagesForCoin(coinId).map { it.toDomain() }
-        return CoinWithImages(
-            coin = coin.toDomain(),
-            images = images,
-        )
+        val images = dao.findImagesForCoin(coinId)
+        return toCoinWithImages(coin, images)
     }
+
+    private suspend fun findImagesForCoinPage(coinIds: List<Long>): List<CoinImageEntity> =
+        coinIds.chunked(MAX_COIN_IDS_PER_QUERY).flatMap { chunk ->
+            dao.findImagesForCoins(chunk)
+        }
+
+    private fun toCoinWithImages(
+        coin: CoinEntity,
+        images: List<CoinImageEntity>,
+    ): CoinWithImages = CoinWithImages(
+        coin = coin.toDomain(),
+        images = images.map { it.toDomain() },
+    )
 
     private suspend fun discardDraftAfterCancellation(
         draft: CoinPhotoDraft,
@@ -505,5 +524,9 @@ class RoomCoinRepository(
         } catch (_: Exception) {
             // Preserve the original persistence result when cleanup also fails.
         }
+    }
+
+    private companion object {
+        const val MAX_COIN_IDS_PER_QUERY = 900
     }
 }

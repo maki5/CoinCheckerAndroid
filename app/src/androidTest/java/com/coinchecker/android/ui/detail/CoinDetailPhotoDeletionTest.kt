@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -100,12 +101,16 @@ class CoinDetailPhotoDeletionTest {
                 selectedCoinId,
                 runBlocking { repository.getCoin(selectedCoinId)?.coin?.id },
             )
-            composeRule.onNodeWithContentDescription(
-                "Attached coin photo ${deletedImage.id}",
-            ).assertDoesNotExist()
-            composeRule.onNodeWithContentDescription(
-                "Attached coin photo ${remainingImage.id}",
-            ).assertIsDisplayed()
+            val deletedDescription = "Attached coin photo ${deletedImage.id}"
+            val remainingDescription = "Attached coin photo ${remainingImage.id}"
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithContentDescription(deletedDescription)
+                    .fetchSemanticsNodes().isEmpty() &&
+                    composeRule.onAllNodesWithContentDescription(remainingDescription)
+                        .fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithContentDescription(deletedDescription).assertDoesNotExist()
+            composeRule.onNodeWithContentDescription(remainingDescription).assertIsDisplayed()
             assertFalse(deletedByNavigation)
         } finally {
             coinId?.let { id -> runBlocking { repository.deleteCoin(id) } }

@@ -28,15 +28,24 @@ object ImageFeatureMapper {
         updatedAt = updatedAt,
     )
 
-    fun toFeatures(entity: ImageFeatureEntity): ExtractedImageFeatures = ExtractedImageFeatures(
-        imageWidth = entity.imageWidth,
-        imageHeight = entity.imageHeight,
-        keypoints = decodeKeypoints(entity.keypointsBlob),
-        descriptorBytes = entity.descriptorBytes,
-        descriptorRows = entity.descriptorRows,
-        descriptorCols = entity.descriptorCols,
-        perceptualHash = entity.perceptualHash,
-    )
+    fun toFeatures(entity: ImageFeatureEntity): ExtractedImageFeatures {
+        val features = ExtractedImageFeatures(
+            imageWidth = entity.imageWidth,
+            imageHeight = entity.imageHeight,
+            keypoints = decodeKeypoints(entity.keypointsBlob),
+            descriptorBytes = entity.descriptorBytes,
+            descriptorRows = entity.descriptorRows,
+            descriptorCols = entity.descriptorCols,
+            perceptualHash = entity.perceptualHash,
+        )
+        val expectedDescriptorBytes = features.descriptorRows.toLong() * features.descriptorCols.toLong()
+        if (features.descriptorRows < 0 || features.descriptorCols < 0 ||
+            expectedDescriptorBytes != features.descriptorBytes.size.toLong()
+        ) {
+            throw ImageMatchingException("Invalid cached ORB descriptor dimensions")
+        }
+        return features
+    }
 
     private fun encodeKeypoints(keypoints: List<OrbKeypoint>): ByteArray {
         val bytes = ByteArrayOutputStream()

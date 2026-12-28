@@ -87,9 +87,17 @@ class CoinMatchingService(
         }
     }
 
-    /** Extracts and caches features for images that do not have the current version. */
+    /** Extracts missing/old features and validates current cached rows so corruption can recover. */
     suspend fun backfillMissingFeatures() = backfillMutex.withLock {
         indexMutex.withLock { reconcileVisualGroups() }
+        dao.findFeatures(ImageFeatureMapper.ALGORITHM_VERSION).forEach { feature ->
+            try {
+                ImageFeatureMapper.toFeatures(feature)
+            } catch (exception: Exception) {
+                Log.w(TAG, "Discarding corrupt cached features for image ${feature.imageId}", exception)
+                dao.deleteFeature(feature.imageId)
+            }
+        }
         dao.findImagesNeedingFeatures(ImageFeatureMapper.ALGORITHM_VERSION).forEach { image ->
             ensureFeature(image)
         }
@@ -271,12 +279,18 @@ class CoinMatchingService(
     private suspend fun ensureFeature(image: CoinImageEntity): ExtractedImageFeatures? {
         return try {
             val existing = dao.findFeature(image.id)
-            if (existing?.algorithmVersion == ImageFeatureMapper.ALGORITHM_VERSION) {
-                ImageFeatureMapper.toFeatures(existing)
+            if (existing != null && existing.algorithmVersion == ImageFeatureMapper.ALGORITHM_VERSION) {
+                try {
+                    ImageFeatureMapper.toFeatures(existing)
+                } catch (exception: Exception) {
+                    // A current-version row can still contain truncated or corrupt data.
+                    // Remove it so both this pass and the next backfill can rebuild it.
+                    Log.w(TAG, "Discarding corrupt cached features for image ${image.id}", exception)
+                    dao.deleteFeature(image.id)
+                    extractAndCacheFeature(image)
+                }
             } else {
-                val features = matcher.extractFeatures(storage.fileFor(image.fileName))
-                dao.upsertFeature(ImageFeatureMapper.toEntity(features, image.id, clock()))
-                features
+                extractAndCacheFeature(image)
             }
         } catch (exception: CancellationException) {
             throw exception
@@ -284,6 +298,12 @@ class CoinMatchingService(
             Log.w(TAG, "Could not extract features for image ${image.id}", throwable)
             null
         }
+    }
+
+    private suspend fun extractAndCacheFeature(image: CoinImageEntity): ExtractedImageFeatures {
+        val features = matcher.extractFeatures(storage.fileFor(image.fileName))
+        dao.upsertFeature(ImageFeatureMapper.toEntity(features, image.id, clock()))
+        return features
     }
 
     private companion object {

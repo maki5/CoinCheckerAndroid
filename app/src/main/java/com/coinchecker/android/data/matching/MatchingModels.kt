@@ -132,10 +132,35 @@ data class MatchThresholds(
         }
     }
 
+    /** Returns whether verified RANSAC evidence satisfies all configured match thresholds. */
+    fun isMatch(
+        inlierCount: Int,
+        goodMatchCount: Int,
+        confidence: Float,
+    ): Boolean {
+        if (goodMatchCount <= 0) return false
+        val inlierRatio = inlierCount.toFloat() / goodMatchCount
+        return inlierCount >= minInlierCount &&
+            inlierRatio >= minInlierRatio &&
+            confidence >= minConfidence
+    }
+
     companion object {
         val Default = MatchThresholds()
     }
 }
+
+/**
+ * Applies Lowe's ratio test while allowing exact zero-distance matches through.
+ * Two zero distances are common for identical images with repeated descriptors;
+ * the usual strict comparison would otherwise reject them before RANSAC verification.
+ */
+internal fun passesRatioTest(
+    bestDistance: Float,
+    secondDistance: Float,
+    threshold: Float,
+): Boolean = bestDistance == 0f && secondDistance == 0f ||
+    bestDistance < threshold * secondDistance
 
 open class ImageMatchingException(message: String, cause: Throwable? = null) : Exception(message, cause)
 

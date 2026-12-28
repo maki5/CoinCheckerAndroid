@@ -52,6 +52,19 @@ class CoinMatchingEngineTest {
     }
 
     @Test
+    fun identicalPhotoMatchesItself() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val source = copyAsset(context, GERMANY)
+        try {
+            val result = runBlocking { CoinImageMatcher().matchFiles(source, source) }
+
+            assertTrue("Expected an identical photo to match: $result", result.isMatch)
+        } finally {
+            source.delete()
+        }
+    }
+
+    @Test
     fun servicePersistsMatchesAndFindsRelatedImagesWithoutRecomparison() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "coin-matching-test.db"

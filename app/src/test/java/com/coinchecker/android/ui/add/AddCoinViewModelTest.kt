@@ -235,6 +235,60 @@ class AddCoinViewModelTest {
         assertEquals(1, repository.discardedDrafts.size)
     }
 
+    @Test
+    fun `camera permission and capture errors leave the photo flow recoverable`() = runTest {
+        val viewModel = AddCoinViewModel(InMemoryCoinRepository(), FakeMatchingService())
+
+        viewModel.showCamera()
+        viewModel.onCameraPermissionDenied()
+
+        assertEquals(AddCoinError.CAMERA_PERMISSION_DENIED, viewModel.uiState.value.error)
+        assertFalse(viewModel.uiState.value.isCameraVisible)
+
+        viewModel.onCameraError()
+
+        assertEquals(AddCoinError.CAMERA_ERROR, viewModel.uiState.value.error)
+        assertFalse(viewModel.uiState.value.isCameraVisible)
+    }
+
+    @Test
+    fun `failed separate save keeps the draft available for retry`() = runTest {
+        val repository = InMemoryCoinRepository().apply { failOnSaveDraft = true }
+        val viewModel = AddCoinViewModel(repository, FakeMatchingService())
+        viewModel.selectImage("content://photos/retry")
+        runCurrent()
+
+        viewModel.saveCoin()
+        runCurrent()
+
+        assertEquals(AddCoinError.SAVE_FAILED, viewModel.uiState.value.error)
+        assertNotNull(viewModel.uiState.value.photoDraft)
+        assertFalse(viewModel.uiState.value.isSaving)
+        assertTrue(repository.getCoins().isEmpty())
+
+        repository.failOnSaveDraft = false
+        viewModel.saveCoin()
+        runCurrent()
+
+        assertTrue(viewModel.uiState.value.isSaved)
+        assertEquals(1, repository.getCoins().size)
+    }
+
+    @Test
+    fun `selecting a new photo cleans up the superseded draft`() = runTest {
+        val repository = InMemoryCoinRepository()
+        val viewModel = AddCoinViewModel(repository, FakeMatchingService())
+        viewModel.selectImage("content://photos/first")
+        runCurrent()
+
+        viewModel.selectImage("content://photos/second")
+        runCurrent()
+
+        assertEquals(1, repository.discardedDrafts.size)
+        assertEquals("content://photos/second", viewModel.uiState.value.selectedImageUri)
+        assertNotNull(viewModel.uiState.value.photoDraft)
+    }
+
     private fun candidate(
         score: Float = 0.97f,
         coinId: Long = 7L,

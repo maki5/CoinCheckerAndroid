@@ -111,6 +111,74 @@ class CoinDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migrationFromV4ToCurrentPreservesCollectionData() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(DATABASE_NAME)
+        val oldDatabase = migrationHelper.createDatabase(DATABASE_NAME, 4)
+        oldDatabase.execSQL("INSERT INTO `coins` (`id`, `notes`, `createdAt`) VALUES (1, 'Legacy', 123)")
+        oldDatabase.execSQL(
+            "INSERT INTO `coin_images` (`id`, `coinId`, `fileName`, `width`, `height`, `createdAt`) " +
+                "VALUES (1, 1, 'legacy.jpg', 640, 480, 124)",
+        )
+        oldDatabase.close()
+
+        val migratedDatabase = migrationHelper.runMigrationsAndValidate(
+            DATABASE_NAME,
+            6,
+            true,
+            CoinDatabase.MIGRATION_4_6,
+            CoinDatabase.MIGRATION_5_6,
+        )
+        try {
+            assertString(migratedDatabase, "SELECT `notes` FROM `coins` WHERE `id` = 1", "Legacy")
+            assertString(migratedDatabase, "SELECT `fileName` FROM `coin_images` WHERE `id` = 1", "legacy.jpg")
+        } finally {
+            migrationHelper.closeWhenFinished(migratedDatabase)
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
+    @Test
+    fun migrationFromV5RemovesLegacyColumnsAndPreservesData() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(DATABASE_NAME)
+        val oldDatabase = migrationHelper.createDatabase(DATABASE_NAME, 4)
+        oldDatabase.execSQL("ALTER TABLE `coins` ADD COLUMN `identityKey` TEXT")
+        oldDatabase.execSQL("ALTER TABLE `coin_images` ADD COLUMN `side` TEXT")
+        oldDatabase.execSQL(
+            "INSERT INTO `coins` (`id`, `notes`, `createdAt`, `identityKey`) " +
+                "VALUES (1, 'Legacy', 123, 'legacy-key')",
+        )
+        oldDatabase.execSQL(
+            "INSERT INTO `coin_images` (`id`, `coinId`, `fileName`, `width`, `height`, `createdAt`, `side`) " +
+                "VALUES (1, 1, 'legacy.jpg', 640, 480, 124, 'front')",
+        )
+        oldDatabase.execSQL("PRAGMA user_version = 5")
+        oldDatabase.close()
+
+        val migratedDatabase = migrationHelper.runMigrationsAndValidate(
+            DATABASE_NAME,
+            6,
+            true,
+            CoinDatabase.MIGRATION_4_6,
+            CoinDatabase.MIGRATION_5_6,
+        )
+        try {
+            assertString(migratedDatabase, "SELECT `notes` FROM `coins` WHERE `id` = 1", "Legacy")
+            assertString(migratedDatabase, "SELECT `fileName` FROM `coin_images` WHERE `id` = 1", "legacy.jpg")
+            migratedDatabase.query("SELECT * FROM `coins`").use { cursor ->
+                assertEquals(-1, cursor.getColumnIndex("identityKey"))
+            }
+            migratedDatabase.query("SELECT * FROM `coin_images`").use { cursor ->
+                assertEquals(-1, cursor.getColumnIndex("side"))
+            }
+        } finally {
+            migrationHelper.closeWhenFinished(migratedDatabase)
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
     private fun assertString(database: SupportSQLiteDatabase, query: String, expected: String) {
         database.query(query).use { cursor ->
             assertTrue(cursor.moveToFirst())
