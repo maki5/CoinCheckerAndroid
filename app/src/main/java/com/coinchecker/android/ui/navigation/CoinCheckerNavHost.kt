@@ -31,6 +31,9 @@ import com.coinchecker.android.ui.detail.CoinDetailViewModelFactory
 import com.coinchecker.android.ui.main.MainScreen
 import com.coinchecker.android.ui.main.MainViewModel
 import com.coinchecker.android.ui.main.MainViewModelFactory
+import com.coinchecker.android.ui.review.DuplicateReviewScreen
+import com.coinchecker.android.ui.review.DuplicateReviewViewModel
+import com.coinchecker.android.ui.review.DuplicateReviewViewModelFactory
 import com.coinchecker.android.ui.welcome.WelcomeScreen
 import com.coinchecker.android.ui.welcome.WelcomeViewModel
 import com.coinchecker.android.ui.welcome.WelcomeViewModelFactory
@@ -40,9 +43,12 @@ object Routes {
     const val MAIN = "main"
     const val ADD_COIN = "add_coin"
     const val COIN_DETAIL = "coin_detail/{coinId}"
+    const val DUPLICATE_REVIEW = "duplicate_review/{coinId}"
     const val COIN_ID_ARG = "coinId"
 
     fun coinDetail(coinId: Long): String = "coin_detail/$coinId"
+
+    fun duplicateReview(coinId: Long): String = "duplicate_review/$coinId"
 }
 
 @Composable
@@ -130,13 +136,48 @@ fun CoinCheckerNavHost(
                             launchSingleTop = true
                         }
                     },
+                    onReviewClick = { coinId ->
+                        navController.navigate(Routes.duplicateReview(coinId)) {
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
             composable(Routes.ADD_COIN) {
                 AddCoinScreen(
                     onBack = { navController.popBackStack() },
-                    onSaved = { navController.popBackStack() },
+                    onSaved = {
+                        if (!navController.popBackStack(Routes.MAIN, inclusive = false)) {
+                            navController.navigate(Routes.MAIN) { launchSingleTop = true }
+                        }
+                    },
                 )
+            }
+            composable(
+                route = Routes.DUPLICATE_REVIEW,
+                arguments = listOf(
+                    navArgument(Routes.COIN_ID_ARG) { type = NavType.LongType },
+                ),
+            ) { reviewEntry ->
+                val coinId = reviewEntry.arguments?.getLong(Routes.COIN_ID_ARG)
+                if (coinId != null) {
+                    val reviewViewModel: DuplicateReviewViewModel = viewModel(
+                        factory = DuplicateReviewViewModelFactory(context, coinId),
+                    )
+                    DuplicateReviewScreen(
+                        coinId = coinId,
+                        viewModel = reviewViewModel,
+                        onBack = { navController.popBackStack() },
+                        onCoinClick = { selectedCoinId ->
+                            navController.navigate(Routes.coinDetail(selectedCoinId)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onAddPhotoClick = {
+                            navController.navigate(Routes.ADD_COIN) { launchSingleTop = true }
+                        },
+                    )
+                }
             }
             composable(
                 route = Routes.COIN_DETAIL,

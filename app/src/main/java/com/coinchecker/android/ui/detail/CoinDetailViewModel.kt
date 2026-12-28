@@ -51,7 +51,7 @@ class CoinDetailViewModel(
         }
         viewModelScope.launch {
             try {
-                val coin = repository.getCoin(coinId)
+                val coin = repository.getCoinVisualGroup(coinId)
                 _uiState.update {
                     it.copy(
                         coin = coin,
@@ -102,10 +102,11 @@ class CoinDetailViewModel(
                         )
                     }
                 } else {
+                    val refreshed = updated.copy(images = snapshot.coin.images)
                     _uiState.update {
                         it.copy(
-                            coin = updated,
-                            notes = updated.coin.notes,
+                            coin = refreshed,
+                            notes = refreshed.coin.notes,
                             isSaving = false,
                             isSaved = true,
                         )

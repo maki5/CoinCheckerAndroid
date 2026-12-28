@@ -33,6 +33,9 @@ interface VisualMatchDao {
     @Query("SELECT * FROM visual_match_edges WHERE sourceImageId = :imageId OR targetImageId = :imageId ORDER BY createdAt DESC")
     suspend fun findMatchEdges(imageId: Long): List<VisualMatchEdgeEntity>
 
+    @Query("SELECT * FROM visual_match_edges ORDER BY createdAt DESC")
+    suspend fun findAllMatchEdges(): List<VisualMatchEdgeEntity>
+
     @Query("DELETE FROM visual_match_edges WHERE sourceImageId = :imageId OR targetImageId = :imageId")
     suspend fun deleteMatchEdges(imageId: Long)
 

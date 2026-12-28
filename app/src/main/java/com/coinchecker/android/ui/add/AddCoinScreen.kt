@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +69,11 @@ fun AddCoinScreen(
     val context = LocalContext.current
     val storage = remember { AndroidCoinImageStorage(context) }
     val uiState by viewModel.uiState.collectAsState()
+    var previousSaved by remember { mutableStateOf(uiState.isSaved) }
+    LaunchedEffect(uiState.isSaved) {
+        if (uiState.isSaved && !previousSaved) onSaved()
+        previousSaved = uiState.isSaved
+    }
     val scrollState = rememberScrollState()
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -229,19 +235,7 @@ fun AddCoinScreen(
             }
 
             when {
-                uiState.isSaved -> {
-                    Text(
-                        text = stringResource(R.string.photo_saved),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Button(
-                        onClick = onSaved,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(text = stringResource(R.string.back_to_collection))
-                    }
-                }
-                uiState.isSaving -> {
+                uiState.isSaving || uiState.isSaved -> {
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
                 }
                 uiState.matchStatus == MatchingUiStatus.IN_PROGRESS -> {

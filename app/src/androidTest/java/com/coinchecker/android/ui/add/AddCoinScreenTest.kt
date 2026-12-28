@@ -77,8 +77,13 @@ class AddCoinScreenTest {
             repository,
             FakeMatchingService(candidate(score = 0.70f)),
         )
+        var saved = false
         composeRule.setContent {
-            AddCoinScreen(onBack = {}, viewModel = viewModel)
+            AddCoinScreen(
+                onBack = {},
+                onSaved = { saved = true },
+                viewModel = viewModel,
+            )
         }
         composeRule.runOnIdle {
             viewModel.selectImage("content://photos/test")
@@ -89,10 +94,12 @@ class AddCoinScreenTest {
         composeRule.onNodeWithText("Confirm this match?").assertIsDisplayed()
         composeRule.onNodeWithText("Confirm attach").performClick()
 
-        composeRule.waitUntilAtLeastOneExists(hasText("Photo saved."), 5_000)
-        composeRule.onNodeWithText("Photo saved.").assertIsDisplayed()
+        composeRule.waitUntil(5_000) { saved }
+        composeRule.onNodeWithText("Photo saved.").assertDoesNotExist()
+        composeRule.onNodeWithText("Back to collection").assertDoesNotExist()
         composeRule.runOnIdle {
             org.junit.Assert.assertEquals(1, repository.attachCount)
+            org.junit.Assert.assertTrue(saved)
         }
     }
 
