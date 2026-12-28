@@ -16,14 +16,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -140,6 +144,32 @@ fun CameraCapture(
                     },
             )
             
+            // Flash toggle icon overlay (top-right)
+            if (isFlashSupported) {
+                IconButton(
+                    onClick = {
+                        val camera = cameraReference[0] ?: return@IconButton
+                        val newState = !isFlashOn
+                        camera.cameraControl.enableTorch(newState)
+                        isFlashOn = newState
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .background(Color.Black.copy(alpha = 0.5f)),
+                ) {
+                    Icon(
+                        imageVector = if (isFlashOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                        contentDescription = if (isFlashOn) {
+                            stringResource(R.string.flash_on)
+                        } else {
+                            stringResource(R.string.flash_off)
+                        },
+                        tint = Color.White,
+                    )
+                }
+            }
+            
             // Focus indicator overlay
             if (showFocusIndicator && focusPoint != null) {
                 Box(
@@ -156,70 +186,46 @@ fun CameraCapture(
             }
         }
         
-        Row(
+        Button(
+            onClick = {
+                if (isCapturing) return@Button
+                val outputFile = File(context.cacheDir, "$CAMERA_CAPTURE_PREFIX${UUID.randomUUID()}.jpg")
+                val outputOptions = ImageCapture.OutputFileOptions.Builder(outputFile).build()
+                imageCapture.targetRotation = previewView.display?.rotation ?: Surface.ROTATION_0
+                isCapturing = true
+                try {
+                    imageCapture.takePicture(
+                        outputOptions,
+                        ContextCompat.getMainExecutor(context),
+                        object : ImageCapture.OnImageSavedCallback {
+                            override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                                if (isDisposed) {
+                                    outputFile.delete()
+                                    return
+                                }
+                                isCapturing = false
+                                onImageCaptured(Uri.fromFile(outputFile))
+                            }
+
+                            override fun onError(exception: ImageCaptureException) {
+                                isCapturing = false
+                                outputFile.delete()
+                                if (!isDisposed) onError()
+                            }
+                        },
+                    )
+                } catch (_: Exception) {
+                    isCapturing = false
+                    outputFile.delete()
+                    if (!isDisposed) onError()
+                }
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            enabled = !isCapturing,
         ) {
-            if (isFlashSupported) {
-                OutlinedButton(
-                    onClick = {
-                        val camera = cameraReference[0] ?: return@OutlinedButton
-                        val newState = !isFlashOn
-                        camera.cameraControl.enableTorch(newState)
-                        isFlashOn = newState
-                    },
-                    modifier = Modifier.padding(end = 8.dp),
-                ) {
-                    Text(
-                        text = if (isFlashOn) {
-                            stringResource(R.string.flash_on)
-                        } else {
-                            stringResource(R.string.flash_off)
-                        },
-                    )
-                }
-            }
-            Button(
-                onClick = {
-                    if (isCapturing) return@Button
-                    val outputFile = File(context.cacheDir, "$CAMERA_CAPTURE_PREFIX${UUID.randomUUID()}.jpg")
-                    val outputOptions = ImageCapture.OutputFileOptions.Builder(outputFile).build()
-                    imageCapture.targetRotation = previewView.display?.rotation ?: Surface.ROTATION_0
-                    isCapturing = true
-                    try {
-                        imageCapture.takePicture(
-                            outputOptions,
-                            ContextCompat.getMainExecutor(context),
-                            object : ImageCapture.OnImageSavedCallback {
-                                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                                    if (isDisposed) {
-                                        outputFile.delete()
-                                        return
-                                    }
-                                    isCapturing = false
-                                    onImageCaptured(Uri.fromFile(outputFile))
-                                }
-
-                                override fun onError(exception: ImageCaptureException) {
-                                    isCapturing = false
-                                    outputFile.delete()
-                                    if (!isDisposed) onError()
-                                }
-                            },
-                        )
-                    } catch (_: Exception) {
-                        isCapturing = false
-                        outputFile.delete()
-                        if (!isDisposed) onError()
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                enabled = !isCapturing,
-            ) {
-                Text(text = stringResource(R.string.capture_photo))
-            }
+            Text(text = stringResource(R.string.capture_photo))
         }
     }
 }
