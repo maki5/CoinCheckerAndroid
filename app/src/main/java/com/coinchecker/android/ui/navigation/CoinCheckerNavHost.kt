@@ -1,5 +1,8 @@
 package com.coinchecker.android.ui.navigation
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -124,9 +127,6 @@ fun CoinCheckerNavHost(
                 )
                 MainScreen(
                     viewModel = mainViewModel,
-                    onAddCoinClick = {
-                        navController.navigate(Routes.ADD_COIN) { launchSingleTop = true }
-                    },
                     onCoinClick = { coinId ->
                         navController.navigate(Routes.coinDetail(coinId)) {
                             launchSingleTop = true
@@ -156,6 +156,7 @@ fun CoinCheckerNavHost(
                 SettingsScreen(
                     viewModel = settingsViewModel,
                     onBack = { navController.popBackStack() },
+                    onLanguageChanged = { context.findActivity()?.recreate() },
                 )
             }
             composable(
@@ -205,4 +206,10 @@ fun CoinCheckerNavHost(
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

@@ -55,7 +55,6 @@ import com.coinchecker.android.domain.CoinWithImages
 fun MainScreen(
     modifier: Modifier = Modifier,
     viewModel: MainViewModel = viewModel(),
-    onAddCoinClick: () -> Unit = {},
     onCoinClick: (Long) -> Unit = {},
     onReviewClick: (Long) -> Unit = {},
 ) {
@@ -114,7 +113,6 @@ fun MainScreen(
                     message = stringResource(R.string.error_collection),
                     actionLabel = stringResource(R.string.retry),
                     onAction = viewModel::loadCoins,
-                    onAddCoinClick = onAddCoinClick,
                 )
             }
             uiState.viewMode == CollectionViewMode.SIMILAR && uiState.hasError -> {
@@ -159,15 +157,6 @@ fun MainScreen(
                     onCoinClick = onCoinClick,
                     storage = rememberCoinStorage(),
                 )
-            }
-        }
-
-        if (uiState.viewMode != CollectionViewMode.SIMILAR) {
-            Button(
-                onClick = onAddCoinClick,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(text = stringResource(R.string.add_coin))
             }
         }
     }
@@ -231,7 +220,6 @@ private fun MainMessage(
     message: String,
     actionLabel: String?,
     onAction: (() -> Unit)?,
-    onAddCoinClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -254,11 +242,6 @@ private fun MainMessage(
             Spacer(modifier = Modifier.height(24.dp))
             Button(onClick = onAction) {
                 Text(text = actionLabel)
-            }
-        }
-        if (onAddCoinClick != null) {
-            Button(onClick = onAddCoinClick) {
-                Text(text = stringResource(R.string.add_coin))
             }
         }
     }
