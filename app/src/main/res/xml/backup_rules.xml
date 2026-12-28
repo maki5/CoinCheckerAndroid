@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Exclude coin images and database from backups for privacy -->
+    <exclude domain="file" path="coin_images/" />
+    <exclude domain="database" path="coin_database" />
+</full-backup-content>
