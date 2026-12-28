@@ -44,7 +44,7 @@
     <string name="coin_detail_image_description">Attached coin photo %1$d</string>
     <string name="delete">Delete</string>
     <string name="delete_coin">Delete coin</string>
-    <string name="delete_coin_confirmation">Delete this coin and all of its photos? This cannot be undone.</string>
+    <string name="delete_coin_confirmation">Delete this collection entry and its attached photos? Other entries are not deleted. This cannot be undone.</string>
     <string name="cancel">Cancel</string>
     <string name="coin_not_found">This coin could not be found.</string>
     <string name="error_coin_load">This coin could not be loaded. Try again.</string>
@@ -66,6 +66,23 @@
     <string name="confirm_attach_title">Confirm this match?</string>
     <string name="non_exact_match_confirmation">This is not an exact match. Attach the photo to Coin #%1$d only if it shows the same coin?</string>
     <string name="no_notes">No notes</string>
-    <string name="photo_saved">Photo saved.</string>
-    <string name="back_to_collection">Back to collection</string>
+    <string name="search_coins">Search coins</string>
+    <string name="collection_view_all">All</string>
+    <string name="collection_view_unique">Unique</string>
+    <string name="collection_view_similar">Similar / duplicates</string>
+    <string name="unique_empty_message">No ungrouped coins yet. Grouped coins are shown in Similar / duplicates.</string>
+    <string name="similar_empty_message">No grouped or similar photos yet.</string>
+    <string name="similar_candidates_description">Grouped and similar photos are shown for review only. Nothing is merged automatically.</string>
+    <string name="similar_group_coins">Coins %1$s</string>
+    <string name="no_search_results">No coins match your search.</string>
+    <string name="clear_search">Clear search</string>
+    <string name="view_coin_details">View coin details</string>
+    <string name="review_duplicates">Review duplicates</string>
+    <string name="duplicate_review_title">Review duplicates</string>
+    <string name="review_candidate_pair">Coin #%1$d and Coin #%2$d</string>
+    <string name="review_candidate_same_coin">Coin #%1$d — grouped photos</string>
+    <string name="keep_separate">Keep separate</string>
+    <string name="add_photo_for_review">Add a photo for review</string>
+    <string name="no_duplicate_candidates">No stored duplicate candidates remain for this coin.</string>
+    <string name="error_duplicate_review">Duplicate candidates could not be loaded. Try again.</string>
 </resources>

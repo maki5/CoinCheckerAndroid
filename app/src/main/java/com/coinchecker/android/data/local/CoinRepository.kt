@@ -3,8 +3,11 @@ package com.coinchecker.android.data.local
 import androidx.room.withTransaction
 import com.coinchecker.android.data.storage.CoinImageStorage
 import com.coinchecker.android.domain.ConfirmedVisualMatch
+import com.coinchecker.android.domain.CoinDuplicateCandidate
 import com.coinchecker.android.domain.CoinPhotoDraft
 import com.coinchecker.android.domain.CoinWithImages
+import com.coinchecker.android.domain.findDuplicateCandidates
+import com.coinchecker.android.domain.findVisualGroups
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -46,6 +49,20 @@ interface CoinRepository {
 
     suspend fun getCoin(coinId: Long): CoinWithImages?
 
+    /** Returns an entry with all photos in its display group. */
+    suspend fun getCoinVisualGroup(coinId: Long): CoinWithImages? {
+        val coin = getCoin(coinId) ?: return null
+        if (coin.images.isEmpty()) return coin
+        val allCoins = getCoins()
+        val group = findVisualGroups(allCoins, getDuplicateCandidates())
+            .firstOrNull { candidate -> candidate.coins.any { it.coin.id == coinId } }
+        return group?.let { coin.copy(images = it.images) } ?: coin
+    }
+
+    /** Stored duplicate candidates, or visual-group hints for lightweight repositories. */
+    suspend fun getDuplicateCandidates(): List<CoinDuplicateCandidate> =
+        findDuplicateCandidates(getCoins())
+
     suspend fun updateCoin(coinId: Long, notes: String): CoinWithImages?
 
     suspend fun deleteCoin(coinId: Long): Boolean
@@ -72,6 +89,7 @@ class RoomCoinRepository(
     private val transactionRunner: CoinTransactionRunner,
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val imageIndexer: CoinImageIndexer? = null,
+    private val visualMatchDao: VisualMatchDao? = null,
 ) : CoinRepository {
     constructor(
         database: CoinDatabase,
@@ -82,6 +100,7 @@ class RoomCoinRepository(
         storage = storage,
         transactionRunner = RoomCoinTransactionRunner(database),
         imageIndexer = imageIndexer,
+        visualMatchDao = database.visualMatchDao(),
     )
 
     override suspend fun addCoin(
@@ -209,6 +228,69 @@ class RoomCoinRepository(
         throw exception
     } catch (exception: Exception) {
         throw CoinRepositoryException("Could not read saved coin", exception)
+    }
+
+    override suspend fun getCoinVisualGroup(coinId: Long): CoinWithImages? {
+        try {
+            val coin = getCoin(coinId) ?: return null
+            val matchDao = visualMatchDao ?: return coin
+            val images = coin.images.toMutableList()
+            coin.images.map { it.visualGroupId ?: it.id }.distinct().forEach { groupId ->
+                matchDao.findVisualGroupMembers(groupId).forEach { entity ->
+                    images += entity.toDomain()
+                }
+            }
+            return coin.copy(
+                images = images.distinctBy { it.id }.sortedBy { it.id },
+            )
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            if (exception is CoinRepositoryException) throw exception
+            throw CoinRepositoryException("Could not read saved coin", exception)
+        }
+    }
+
+    override suspend fun getDuplicateCandidates(): List<CoinDuplicateCandidate> {
+        val coins = getCoins()
+        val coinsById = coins.associateBy { it.coin.id }
+        val candidates = linkedMapOf<String, CoinDuplicateCandidate>()
+
+        try {
+            visualMatchDao?.findAllMatchEdges().orEmpty().forEach { edge ->
+                val sourceEntity = dao.findImageById(edge.sourceImageId) ?: return@forEach
+                val targetEntity = dao.findImageById(edge.targetImageId) ?: return@forEach
+                val sourceCoin = coinsById[sourceEntity.coinId] ?: return@forEach
+                val targetCoin = coinsById[targetEntity.coinId] ?: return@forEach
+                val candidate = CoinDuplicateCandidate(
+                    sourceCoin = sourceCoin,
+                    sourceImage = sourceEntity.toDomain(),
+                    targetCoin = targetCoin,
+                    targetImage = targetEntity.toDomain(),
+                    score = edge.score,
+                    method = edge.method,
+                )
+                val previous = candidates[candidate.pairKey]
+                if (previous == null || candidate.score > previous.score) {
+                    candidates[candidate.pairKey] = candidate
+                }
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            throw CoinRepositoryException("Could not read duplicate candidates", exception)
+        }
+
+        findDuplicateCandidates(coins).forEach { candidate ->
+            if (!candidates.containsKey(candidate.pairKey)) {
+                candidates[candidate.pairKey] = candidate
+            }
+        }
+        return candidates.values.sortedWith(
+            compareByDescending<CoinDuplicateCandidate> { it.score }
+                .thenBy { it.sourceCoin.coin.id }
+                .thenBy { it.targetCoin.coin.id },
+        )
     }
 
     override suspend fun updateCoin(coinId: Long, notes: String): CoinWithImages? {
