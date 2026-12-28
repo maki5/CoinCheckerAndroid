@@ -82,8 +82,22 @@ android {
         compose = true
     }
 
-    // The in-app language switcher requires every language in the bundle.
+    // Deliver only the native libraries needed by each device. Keep every ABI
+    // supported by the current OpenCV dependency and emulator tests.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            isUniversalApk = false
+        }
+    }
+
     bundle {
+        abi {
+            enableSplit = true
+        }
+        // The in-app language switcher requires every language in the bundle.
         language {
             enableSplit = false
         }

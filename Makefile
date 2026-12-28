@@ -23,7 +23,8 @@ AVD_NAME ?= test_device
 ANDROID_API ?= 36
 SYSTEM_IMAGE ?= system-images;android-$(ANDROID_API);google_apis;arm64-v8a
 APP_ID ?= com.coinchecker.android
-APK ?= app/build/outputs/apk/debug/app-debug.apk
+ABI ?= arm64-v8a
+APK ?= app/build/outputs/apk/debug/app-$(ABI)-debug.apk
 EMULATOR_LOG ?= /tmp/coinchecker-$(AVD_NAME)-emulator.log
 
 .PHONY: help build test androidTest test-emulator lint validate clean devices \
@@ -34,7 +35,7 @@ help:
 	@echo "CoinCheckerAndroid Makefile"
 	@echo ""
 	@echo "Build and checks:"
-	@echo "  make build          Assemble the debug APK"
+	@echo "  make build          Assemble per-ABI debug APKs"
 	@echo "  make test           Run JVM unit tests"
 	@echo "  make androidTest    Run instrumentation tests on a connected device"
 	@echo "  make test-emulator  Wait for the emulator, then run instrumentation tests"
@@ -51,11 +52,11 @@ help:
 	@echo "  make emulator-wait    Wait until the emulator finishes booting"
 	@echo "  make emulator-stop    Stop the connected emulator"
 	@echo "  make emulator-run     Start, wait, install, and launch the app"
-	@echo "  make install          Install the debug APK on a connected device"
+	@echo "  make install          Install the debug APK for ABI on a connected device"
 	@echo "  make run              Launch the app on a connected device"
 	@echo ""
-	@echo "Configuration: AVD_NAME=$(AVD_NAME), DEVICE_SERIAL=$(DEVICE_SERIAL)"
-	@echo "Override variables with: make AVD_NAME=<avd> DEVICE_SERIAL=<serial> <target>"
+	@echo "Configuration: AVD_NAME=$(AVD_NAME), DEVICE_SERIAL=$(DEVICE_SERIAL), ABI=$(ABI)"
+	@echo "Override variables with: make AVD_NAME=<avd> DEVICE_SERIAL=<serial> ABI=<abi> <target>"
 
 build:
 	$(GRADLE) --no-daemon :app:assembleDebug

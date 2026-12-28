@@ -23,8 +23,9 @@ Requirements:
 # macOS: point JAVA_HOME at a JDK 17 installation
 export JAVA_HOME=$(/usr/libexec/java_home -v 17)
 
-./gradlew assembleDebug   # build debug APK to app/build/outputs/apk/debug/
-./gradlew installDebug    # install on a connected device or emulator
+./gradlew assembleDebug   # build per-ABI debug APKs to app/build/outputs/apk/debug/
+make install              # install the arm64-v8a debug APK by default
+make ABI=x86_64 install   # install the debug APK for an x86_64 device/emulator
 ```
 
 Note: AGP 8.5.0 prints a warning about `compileSdk = 36`; it is expected and the build succeeds.
@@ -34,8 +35,16 @@ Note: AGP 8.5.0 prints a warning about `compileSdk = 36`; it is expected and the
 To build a release APK:
 
 ```sh
-./gradlew assembleRelease   # build release APK to app/build/outputs/apk/release/
+./gradlew assembleRelease   # build per-ABI release APKs to app/build/outputs/apk/release/
+./gradlew bundleRelease     # build the Play App Bundle to app/build/outputs/bundle/release/
 ```
+
+ABI splits keep `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64` support without putting all four
+OpenCV native libraries in every APK. `assembleRelease` produces one APK per ABI and intentionally
+does not produce a universal APK; install the APK matching the device ABI. The App Bundle has ABI
+splitting enabled so Play can deliver the matching native libraries. Language splitting remains
+disabled because the in-app language switcher requires every language. See the
+[release app size investigation](docs/app-size.md) for baseline measurements, contributors, results, and verification.
 
 #### Signing Configuration
 
@@ -71,6 +80,7 @@ export RELEASE_STORE_PASSWORD=your_store_password
 
 - **Minification**: Code shrinking and obfuscation enabled
 - **Resource shrinking**: Unused resources are removed
+- **ABI splits**: Each APK contains only its device's native libraries; the AAB supports Play delivery
 - **ProGuard rules**: Custom rules in `app/proguard-rules.pro` protect critical classes
 - **Backup rules**: Coin images and database are excluded from backups for privacy
 
@@ -108,7 +118,7 @@ The image fixtures and their CC0 attribution are in `app/src/androidTest/assets/
 
 ### Makefile
 
-Run `make help` for the complete target list. The Makefile uses JDK 17 and defaults to the existing `test_device` AVD. Override `AVD_NAME`, `DEVICE_SERIAL`, `ANDROID_HOME`, or `JAVA_HOME` on the command line when needed.
+Run `make help` for the complete target list. The Makefile uses JDK 17 and defaults to the existing `test_device` AVD. Override `AVD_NAME`, `DEVICE_SERIAL`, `ANDROID_HOME`, `JAVA_HOME`, or `ABI` on the command line when needed. The default debug install uses `arm64-v8a`; select another ABI to match the device, for example `make ABI=x86_64 install`.
 
 ```sh
 make validate        # Assemble debug, run unit tests, and run lint
