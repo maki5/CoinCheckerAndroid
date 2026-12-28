@@ -165,7 +165,7 @@ app/src/main/java/com/coinchecker/android/
 
 ### Image matching
 
-Issue #7 uses image content only; it does not use denomination, currency, country, variant, or other coin metadata. The matcher compares the same visible coin design and side using OpenCV 4.12 ORB features, BFMatcher ratio matching, and RANSAC homography verification. A 64-bit average-hash fast path is available but disabled by default so it cannot reject a different-angle candidate.
+Issue #7 uses image content only; it does not use denomination, currency, country, variant, or other coin metadata. The matcher compares the same visible coin design and side using OpenCV 4.12 ORB features, BFMatcher ratio matching, and RANSAC homography verification. Images are CLAHE-normalized for matching to improve low-light captures. A conservative detector masks one complete coin when its circular boundary is reliable; partial, ambiguous, or noisy images fall back to full-frame ORB matching. A 64-bit average-hash fast path is available but disabled by default so it cannot reject a different-angle candidate. Feature extraction is versioned, so matcher upgrades re-extract cached photo features without changing collection rows.
 
 ### Matching settings
 

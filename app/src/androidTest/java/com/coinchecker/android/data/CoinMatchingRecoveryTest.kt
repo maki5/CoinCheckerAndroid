@@ -21,7 +21,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class CoinMatchingRecoveryTest {
     @Test
-    fun backfillRebuildsCorruptCurrentVersionFeatures() {
+    fun backfillRebuildsCorruptAndOldFeatures() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "coin-matching-recovery-test.db"
         context.deleteDatabase(databaseName)
@@ -48,6 +48,14 @@ class CoinMatchingRecoveryTest {
             assertEquals(ImageFeatureMapper.ALGORITHM_VERSION, rebuilt.algorithmVersion)
             assertFalse(rebuilt.keypointsBlob.contentEquals(corrupt.keypointsBlob))
             assertTrue(ImageFeatureMapper.toFeatures(rebuilt).keypointCount > 0)
+
+            val oldVersion = rebuilt.copy(algorithmVersion = ImageFeatureMapper.ALGORITHM_VERSION - 1)
+            runBlocking { dao.upsertFeature(oldVersion) }
+            runBlocking { service.backfillMissingFeatures() }
+
+            val rebuiltOldVersion = runBlocking { dao.findFeature(imageId) }!!
+            assertEquals(ImageFeatureMapper.ALGORITHM_VERSION, rebuiltOldVersion.algorithmVersion)
+            assertTrue(ImageFeatureMapper.toFeatures(rebuiltOldVersion).keypointCount > 0)
         } finally {
             storedFile?.delete()
             database.close()

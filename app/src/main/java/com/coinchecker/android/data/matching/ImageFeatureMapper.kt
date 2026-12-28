@@ -9,7 +9,7 @@ import java.io.IOException
 
 /** Maps the plain matcher model to and from its Room representation. */
 object ImageFeatureMapper {
-    const val ALGORITHM_VERSION = 1
+    const val ALGORITHM_VERSION = 2
 
     fun toEntity(
         features: ExtractedImageFeatures,

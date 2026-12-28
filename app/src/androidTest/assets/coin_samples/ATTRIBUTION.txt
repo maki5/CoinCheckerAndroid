@@ -22,3 +22,11 @@ uk-1-pound.jpg
 germany-2-euro-variant.jpg
   Derived test fixture from germany-2-euro.jpg (CC0): rotated, cropped, resized,
   and slightly adjusted for brightness/contrast to exercise visual matching.
+
+Additional derived fixtures (all from the CC0 images above):
+- germany-2-euro-dim.jpg: brightness reduced to 30% with slight sensor noise.
+- germany-2-euro-low-contrast.jpg: reduced contrast and softened detail.
+- germany-2-euro-blurred.jpg: Gaussian blur with reduced brightness.
+- germany-2-euro-occluded.jpg: part of the coin covered by a dark occlusion.
+- germany-2-euro-small-in-frame.jpg: coin reduced within a larger textured frame.
+- spain-2-euro-dim.jpg: brightness reduced to 35% with slight sensor noise.
