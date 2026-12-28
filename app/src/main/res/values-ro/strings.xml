@@ -88,6 +88,7 @@
     <string name="flash_off">Bliț oprit</string>
     <string name="flash_on">Bliț pornit</string>
     <string name="flash_unavailable">Bliț indisponibil</string>
+    <string name="zoom_preset">%1$s×</string>
     <string name="tap_to_focus">Atinge pentru focalizare</string>
     <string name="focus_indicator_description">Indicator al punctului de focalizare</string>
     <string name="settings_title">Setări</string>
