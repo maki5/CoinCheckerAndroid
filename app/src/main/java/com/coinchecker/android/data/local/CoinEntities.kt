@@ -43,3 +43,14 @@ data class CoinImageEntity(
     val createdAt: Long,
     val visualGroupId: Long? = null,
 )
+
+data class CoinImageGroupMember(
+    val id: Long,
+    val coinId: Long,
+    val visualGroupId: Long?,
+)
+
+data class CoinMatchEdgeCoinIds(
+    val sourceCoinId: Long,
+    val targetCoinId: Long,
+)

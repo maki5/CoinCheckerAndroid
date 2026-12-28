@@ -6,9 +6,11 @@ import com.coinchecker.android.data.local.CoinTitleRequiredException
 import com.coinchecker.android.data.local.DuplicateCoinTitleException
 import com.coinchecker.android.domain.ConfirmedVisualMatch
 import com.coinchecker.android.domain.Coin
+import com.coinchecker.android.domain.CoinCollectionSummary
 import com.coinchecker.android.domain.CoinImage
 import com.coinchecker.android.domain.CoinPhotoDraft
 import com.coinchecker.android.domain.CoinWithImages
+import com.coinchecker.android.domain.summarizeCoinCollection
 
 class InMemoryCoinRepository(
     coins: List<CoinWithImages> = emptyList(),
@@ -24,6 +26,7 @@ class InMemoryCoinRepository(
     val discardedTemporaryUris = mutableListOf<String>()
     val confirmedMatches = mutableListOf<Pair<Long, ConfirmedVisualMatch>>()
     var failOnGetCoins = false
+    var failOnGetCollectionSummary = false
     var failOnUpdate = false
     var failOnDelete = false
     var failOnDeleteImage = false
@@ -121,6 +124,11 @@ class InMemoryCoinRepository(
     override suspend fun getCoins(): List<CoinWithImages> {
         if (failOnGetCoins) throw CoinRepositoryException("read failed")
         return coins.toList()
+    }
+
+    override suspend fun getCollectionSummary(): CoinCollectionSummary {
+        if (failOnGetCollectionSummary) throw CoinRepositoryException("summary failed")
+        return summarizeCoinCollection(getCoins(), getDuplicateCandidates())
     }
 
     override suspend fun getCoinsPage(limit: Int, offset: Int): List<CoinWithImages> {

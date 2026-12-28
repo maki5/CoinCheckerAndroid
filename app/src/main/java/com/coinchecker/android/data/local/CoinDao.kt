@@ -32,6 +32,20 @@ interface CoinDao {
     @Query("SELECT * FROM coins ORDER BY createdAt DESC, id DESC")
     suspend fun findCoins(): List<CoinEntity>
 
+    @Query("SELECT id FROM coins")
+    suspend fun findCoinIds(): List<Long>
+
+    @Query("SELECT id, coinId, visualGroupId FROM coin_images")
+    suspend fun findImageGroupMembers(): List<CoinImageGroupMember>
+
+    @Query(
+        "SELECT source.coinId AS sourceCoinId, target.coinId AS targetCoinId " +
+            "FROM visual_match_edges AS edge " +
+            "JOIN coin_images AS source ON source.id = edge.sourceImageId " +
+            "JOIN coin_images AS target ON target.id = edge.targetImageId",
+    )
+    suspend fun findMatchEdgeCoinIds(): List<CoinMatchEdgeCoinIds>
+
     @Query("SELECT * FROM coins ORDER BY createdAt DESC, id DESC LIMIT :limit OFFSET :offset")
     suspend fun findCoinsPage(limit: Int, offset: Int): List<CoinEntity>
 

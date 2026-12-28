@@ -8,10 +8,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -214,6 +216,103 @@ class MainViewModelCollectionTest {
 
         assertTrue(viewModel.uiState.value.isSearchEmpty)
         assertTrue(viewModel.uiState.value.visibleCoins.isEmpty())
+    }
+
+    @Test
+    fun `summary counts include entries beyond the first ALL page`() {
+        val repository = InMemoryCoinRepository((1L..25L).map { coin(it) })
+        val viewModel = MainViewModel(repository)
+
+        viewModel.loadCoins()
+
+        assertEquals(20, viewModel.uiState.value.coins.size)
+        assertTrue(viewModel.uiState.value.allCoins.isEmpty())
+        assertEquals(25, viewModel.uiState.value.totalCoinCount)
+        assertEquals(25, viewModel.uiState.value.uniqueTokenCount)
+    }
+
+    @Test
+    fun `summary counts use grouping and do not change with search`() {
+        val repository = InMemoryCoinRepository(
+            listOf(
+                coin(1, imageIds = listOf(11), groupId = 100),
+                coin(2, imageIds = listOf(21), groupId = 100),
+                coin(3, imageIds = listOf(31, 32)),
+                coin(4, imageIds = listOf(41)),
+            ),
+        )
+        val viewModel = MainViewModel(repository)
+        viewModel.loadCoins()
+
+        assertEquals(4, viewModel.uiState.value.totalCoinCount)
+        assertEquals(3, viewModel.uiState.value.uniqueTokenCount)
+
+        viewModel.setSearchQuery("no-match")
+
+        assertTrue(viewModel.uiState.value.visibleCoins.isEmpty())
+        assertEquals(4, viewModel.uiState.value.totalCoinCount)
+        assertEquals(3, viewModel.uiState.value.uniqueTokenCount)
+    }
+
+    @Test
+    fun `summary counts refresh after additions deletions and regrouping`() = runTest {
+        val repository = InMemoryCoinRepository(
+            listOf(
+                coin(1, imageIds = listOf(11), groupId = 100),
+                coin(2, imageIds = listOf(21), groupId = 100),
+                coin(3, imageIds = listOf(31)),
+            ),
+        )
+        val viewModel = MainViewModel(repository)
+        viewModel.loadCoins()
+        assertEquals(3, viewModel.uiState.value.totalCoinCount)
+        assertEquals(2, viewModel.uiState.value.uniqueTokenCount)
+
+        repository.deleteCoin(2)
+        viewModel.loadCoins()
+
+        assertEquals(2, viewModel.uiState.value.totalCoinCount)
+        assertEquals(2, viewModel.uiState.value.uniqueTokenCount)
+
+        repository.addCoin("New coin", "content://photos/new")
+        viewModel.loadCoins()
+
+        assertEquals(3, viewModel.uiState.value.totalCoinCount)
+        assertEquals(3, viewModel.uiState.value.uniqueTokenCount)
+
+        repository.getCoins().forEach { repository.deleteCoin(it.coin.id) }
+        viewModel.loadCoins()
+
+        assertEquals(0, viewModel.uiState.value.totalCoinCount)
+        assertEquals(0, viewModel.uiState.value.uniqueTokenCount)
+    }
+
+    @Test
+    fun `empty collection has zero summary counts`() {
+        val viewModel = MainViewModel(InMemoryCoinRepository())
+
+        viewModel.loadCoins()
+
+        assertEquals(0, viewModel.uiState.value.totalCoinCount)
+        assertEquals(0, viewModel.uiState.value.uniqueTokenCount)
+    }
+
+    @Test
+    fun `summary failure clears counts without preventing paged collection load`() {
+        val repository = InMemoryCoinRepository(listOf(coin(1)))
+        val viewModel = MainViewModel(repository)
+        assertNull(viewModel.uiState.value.totalCoinCount)
+
+        viewModel.loadCoins()
+        assertEquals(1, viewModel.uiState.value.totalCoinCount)
+
+        repository.failOnGetCollectionSummary = true
+        viewModel.loadCoins()
+
+        assertEquals(1, viewModel.uiState.value.coins.size)
+        assertFalse(viewModel.uiState.value.hasError)
+        assertNull(viewModel.uiState.value.totalCoinCount)
+        assertNull(viewModel.uiState.value.uniqueTokenCount)
     }
 
     private fun coin(

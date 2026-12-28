@@ -71,6 +71,8 @@
     <string name="collection_view_all">All</string>
     <string name="collection_view_unique">Unique</string>
     <string name="collection_view_similar">Similar / duplicates</string>
+    <string name="collection_total_coins">Total coins: %1$d</string>
+    <string name="collection_unique_tokens">Unique tokens: %1$d</string>
     <string name="unique_empty_message">No ungrouped coins yet. Grouped coins are shown in Similar / duplicates.</string>
     <string name="similar_empty_message">No grouped or similar photos yet.</string>
     <string name="similar_candidates_description">Grouped and similar photos are shown for review only. Nothing is merged automatically.</string>
