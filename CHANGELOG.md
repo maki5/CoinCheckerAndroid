@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.0] - 2026-12-28
+
+### Added
+- Add low-light, blurred, occluded, and difficult-framing coin sample images for visual matching tests.
+
+### Changed
+- Normalize image contrast and conservatively focus ORB matching on a reliably detected coin, with full-image fallback for ambiguous photos.
+- Rebuild cached image features after the matching upgrade.
+
 ## [1.2.1] - 2026-12-28
 
 ### Added
