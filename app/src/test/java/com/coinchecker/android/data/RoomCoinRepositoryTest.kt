@@ -7,8 +7,6 @@ import com.coinchecker.android.data.local.CoinImageGroupMember
 import com.coinchecker.android.data.local.CoinMatchEdgeCoinIds
 import com.coinchecker.android.data.local.CoinImageIndexer
 import com.coinchecker.android.data.local.CoinRepositoryException
-import com.coinchecker.android.data.local.CoinTitleRequiredException
-import com.coinchecker.android.data.local.DuplicateCoinTitleException
 import com.coinchecker.android.data.local.DuplicateCandidateProvider
 import com.coinchecker.android.data.local.CoinTransactionRunner
 import com.coinchecker.android.data.local.ImageFeatureEntity
@@ -51,42 +49,36 @@ class RoomCoinRepositoryTest {
     }
 
     @Test
-    fun `blank titles are rejected without creating a coin`() = runBlocking {
+    fun `blank titles are saved through direct and draft entry points`() = runBlocking {
         val dao = FakeCoinDao()
         val repository = repository(dao, FakeCoinImageStorage())
 
-        assertThrows(CoinTitleRequiredException::class.java) {
-            runBlocking {
-                repository.addCoin(title = " ", imageUri = "content://photos/no-title")
-            }
-        }
-        assertTrue(dao.coins.isEmpty())
+        val direct = repository.addCoin(title = " ", imageUri = "content://photos/no-title")
+        assertEquals("", direct.coin.title)
+        assertEquals(1, dao.coins.size)
 
         val draft = repository.preparePhoto("content://photos/draft-no-title")
-        assertThrows(CoinTitleRequiredException::class.java) {
-            runBlocking { repository.savePhotoAsCoin(" ", draft) }
-        }
-        assertTrue(dao.coins.isEmpty())
+        val fromDraft = repository.savePhotoAsCoin(" ", draft)
+        assertEquals("", fromDraft.coin.title)
+        assertEquals(2, dao.coins.size)
     }
 
     @Test
-    fun `duplicate titles are rejected without changing existing coins`() = runBlocking {
+    fun `blank and duplicate titles can be saved and edited`() = runBlocking {
         val dao = FakeCoinDao()
         val repository = repository(dao, FakeCoinImageStorage())
         val first = repository.addCoin("First", "content://photos/first")
         val second = repository.addCoin("Second", "content://photos/second")
+        val duplicate = repository.addCoin(" first ", "content://photos/duplicate")
 
-        assertThrows(DuplicateCoinTitleException::class.java) {
-            runBlocking { repository.addCoin(" first ", "content://photos/duplicate") }
-        }
-        assertEquals(2, dao.coins.size)
+        assertEquals(3, dao.coins.size)
         assertEquals("First", repository.getCoin(first.coin.id)?.coin?.title)
-        assertEquals("Second", repository.getCoin(second.coin.id)?.coin?.title)
+        assertEquals("first", repository.getCoin(duplicate.coin.id)?.coin?.title)
 
-        assertThrows(DuplicateCoinTitleException::class.java) {
-            runBlocking { repository.updateCoin(second.coin.id, "FIRST") }
-        }
-        assertEquals("Second", repository.getCoin(second.coin.id)?.coin?.title)
+        val updated = repository.updateCoin(second.coin.id, "FIRST")
+        assertEquals("FIRST", updated?.coin?.title)
+        assertEquals("First", repository.getCoin(first.coin.id)?.coin?.title)
+        assertEquals("first", repository.getCoin(duplicate.coin.id)?.coin?.title)
     }
 
     @Test

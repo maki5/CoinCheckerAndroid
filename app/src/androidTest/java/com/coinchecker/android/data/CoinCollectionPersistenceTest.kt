@@ -1,7 +1,6 @@
 package com.coinchecker.android.data
 
 import android.content.Context
-import android.database.sqlite.SQLiteConstraintException
 import android.graphics.Bitmap
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -17,7 +16,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,7 +81,7 @@ class CoinCollectionPersistenceTest {
     }
 
     @Test
-    fun titleUniqueIndexRejectsCaseVariants() {
+    fun blankAndDuplicateTitlesAreAllowed() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val database = Room.inMemoryDatabaseBuilder(context, CoinDatabase::class.java)
             .allowMainThreadQueries()
@@ -91,11 +89,11 @@ class CoinCollectionPersistenceTest {
         try {
             runBlocking {
                 database.coinDao().insertCoin(CoinEntity(title = "Coin", createdAt = 1L))
-                assertThrows(SQLiteConstraintException::class.java) {
-                    runBlocking {
-                        database.coinDao().insertCoin(CoinEntity(title = "coin", createdAt = 2L))
-                    }
-                }
+                database.coinDao().insertCoin(CoinEntity(title = "coin", createdAt = 2L))
+                database.coinDao().insertCoin(CoinEntity(title = "", createdAt = 3L))
+                database.coinDao().insertCoin(CoinEntity(title = "", createdAt = 4L))
+
+                assertEquals(4, database.coinDao().findCoins().size)
             }
         } finally {
             database.close()

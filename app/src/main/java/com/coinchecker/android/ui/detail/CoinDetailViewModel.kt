@@ -6,8 +6,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.coinchecker.android.data.local.CoinDatabase
 import com.coinchecker.android.data.local.CoinRepository
-import com.coinchecker.android.data.local.CoinTitleRequiredException
-import com.coinchecker.android.data.local.DuplicateCoinTitleException
 import com.coinchecker.android.data.local.RoomCoinRepository
 import com.coinchecker.android.data.matching.CoinMatchingServiceProvider
 import com.coinchecker.android.data.storage.AndroidCoinImageStorage
@@ -25,8 +23,6 @@ enum class CoinDetailError {
     SAVE_FAILED,
     DELETE_FAILED,
     DELETE_IMAGE_FAILED,
-    TITLE_REQUIRED,
-    DUPLICATE_TITLE,
 }
 
 data class CoinDetailUiState(
@@ -92,11 +88,6 @@ class CoinDetailViewModel(
     fun saveTitle() {
         val snapshot = _uiState.value
         if (snapshot.isSaving || snapshot.isDeleting || snapshot.isDeletingImage || snapshot.coin == null) return
-        if (snapshot.title.isBlank()) {
-            _uiState.update { it.copy(error = CoinDetailError.TITLE_REQUIRED) }
-            return
-        }
-
         viewModelScope.launch {
             _uiState.update {
                 it.copy(isSaving = true, error = null, isSaved = false)
@@ -125,14 +116,6 @@ class CoinDetailViewModel(
                 }
             } catch (exception: CancellationException) {
                 throw exception
-            } catch (_: CoinTitleRequiredException) {
-                _uiState.update {
-                    it.copy(isSaving = false, error = CoinDetailError.TITLE_REQUIRED)
-                }
-            } catch (_: DuplicateCoinTitleException) {
-                _uiState.update {
-                    it.copy(isSaving = false, error = CoinDetailError.DUPLICATE_TITLE)
-                }
             } catch (_: Exception) {
                 _uiState.update {
                     it.copy(isSaving = false, error = CoinDetailError.SAVE_FAILED)

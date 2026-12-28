@@ -231,8 +231,6 @@ fun AddCoinScreen(
                     enabled = !uiState.isSaving,
                     label = { Text(text = stringResource(R.string.title_label)) },
                     singleLine = true,
-                    isError = uiState.error == AddCoinError.TITLE_REQUIRED ||
-                        uiState.error == AddCoinError.DUPLICATE_TITLE,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -469,6 +467,4 @@ private fun AddCoinError.messageResource(): Int = when (this) {
     AddCoinError.CAMERA_ERROR -> R.string.error_camera
     AddCoinError.IMAGE_SAVE_FAILED -> R.string.error_image_save
     AddCoinError.SAVE_FAILED -> R.string.error_save
-    AddCoinError.TITLE_REQUIRED -> R.string.error_title_required
-    AddCoinError.DUPLICATE_TITLE -> R.string.error_duplicate_title
 }

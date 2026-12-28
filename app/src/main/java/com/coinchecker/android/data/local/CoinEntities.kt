@@ -8,10 +8,7 @@ import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "coins",
-    indices = [
-        Index(value = ["createdAt"]),
-        Index(value = ["title"], unique = true),
-    ],
+    indices = [Index(value = ["createdAt"])],
 )
 data class CoinEntity(
     @PrimaryKey(autoGenerate = true)

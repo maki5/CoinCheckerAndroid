@@ -294,7 +294,7 @@ class AddCoinViewModelTest {
     }
 
     @Test
-    fun `blank title keeps the draft available and shows a required error`() = runTest {
+    fun `blank title saves a new coin`() = runTest {
         val repository = InMemoryCoinRepository()
         val viewModel = AddCoinViewModel(repository, FakeMatchingService())
         viewModel.selectImage("content://photos/blank-title")
@@ -303,21 +303,14 @@ class AddCoinViewModelTest {
         viewModel.saveCoin()
         runCurrent()
 
-        assertEquals(AddCoinError.TITLE_REQUIRED, viewModel.uiState.value.error)
-        assertFalse(viewModel.uiState.value.isSaved)
-        assertNotNull(viewModel.uiState.value.photoDraft)
-        assertTrue(repository.getCoins().isEmpty())
-
-        viewModel.updateTitle("Valid title")
-        viewModel.saveCoin()
-        runCurrent()
-
         assertTrue(viewModel.uiState.value.isSaved)
+        assertNull(viewModel.uiState.value.error)
         assertEquals(1, repository.getCoins().size)
+        assertEquals("", repository.getCoins().single().coin.title)
     }
 
     @Test
-    fun `duplicate title preserves the draft and existing collection entry`() = runTest {
+    fun `duplicate title saves a separate coin without changing the existing entry`() = runTest {
         val existing = existingCoin()
         val repository = InMemoryCoinRepository(listOf(existing))
         val viewModel = AddCoinViewModel(repository, FakeMatchingService())
@@ -328,17 +321,13 @@ class AddCoinViewModelTest {
         viewModel.saveCoin()
         runCurrent()
 
-        assertEquals(AddCoinError.DUPLICATE_TITLE, viewModel.uiState.value.error)
-        assertNotNull(viewModel.uiState.value.photoDraft)
-        assertEquals(1, repository.getCoins().size)
-        assertEquals(1, repository.getCoin(existing.coin.id)?.images?.size)
-
-        viewModel.updateTitle("Unique title")
-        viewModel.saveCoin()
-        runCurrent()
-
         assertTrue(viewModel.uiState.value.isSaved)
         assertEquals(2, repository.getCoins().size)
+        assertEquals(1, repository.getCoin(existing.coin.id)?.images?.size)
+        assertEquals(
+            2,
+            repository.getCoins().count { it.coin.title == existing.coin.title },
+        )
     }
 
     private fun candidate(

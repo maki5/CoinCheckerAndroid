@@ -45,17 +45,31 @@ class BackupArchiveCodecTest {
     }
 
     @Test
-    fun `duplicate titles are rejected before writing`() {
+    fun `blank and duplicate titles are preserved`() {
         val snapshot = validSnapshot().copy(
             coins = listOf(
-                CoinEntity(id = 1, title = "Coin", createdAt = 1),
+                CoinEntity(id = 1, title = "", createdAt = 1),
                 CoinEntity(id = 2, title = "coin", createdAt = 2),
+                CoinEntity(id = 3, title = "Coin", createdAt = 3),
             ),
         )
+        val output = ByteArrayOutputStream()
 
-        assertThrows(BackupFormatException::class.java) {
-            BackupArchiveCodec.write(snapshot, ByteArrayOutputStream())
-        }
+        BackupArchiveCodec.write(snapshot, output)
+        val restored = BackupArchiveCodec.read(ByteArrayInputStream(output.toByteArray()))
+
+        assertEquals(snapshot.coins, restored.coins)
+    }
+
+    @Test
+    fun `schema 7 backups remain supported`() {
+        val snapshot = validSnapshot().copy(databaseVersion = 7)
+        val output = ByteArrayOutputStream()
+
+        BackupArchiveCodec.write(snapshot, output)
+        val restored = BackupArchiveCodec.read(ByteArrayInputStream(output.toByteArray()))
+
+        assertEquals(7, restored.databaseVersion)
     }
 
     @Test

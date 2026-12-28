@@ -113,7 +113,7 @@ class CoinDatabaseMigrationTest {
 
     @Test
     fun migrationFromV4ToCurrentPreservesCollectionData() {
-        // The current schema is v7; older fixture rows intentionally use notes.
+        // The current schema is v8; older fixture rows intentionally use notes.
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         context.deleteDatabase(DATABASE_NAME)
         val oldDatabase = migrationHelper.createDatabase(DATABASE_NAME, 4)
@@ -126,11 +126,12 @@ class CoinDatabaseMigrationTest {
 
         val migratedDatabase = migrationHelper.runMigrationsAndValidate(
             DATABASE_NAME,
-            7,
+            8,
             true,
             CoinDatabase.MIGRATION_4_6,
             CoinDatabase.MIGRATION_5_6,
             CoinDatabase.MIGRATION_6_7,
+            CoinDatabase.MIGRATION_7_8,
         )
         try {
             assertString(migratedDatabase, "SELECT `title` FROM `coins` WHERE `id` = 1", "Legacy")
@@ -161,11 +162,12 @@ class CoinDatabaseMigrationTest {
 
         val migratedDatabase = migrationHelper.runMigrationsAndValidate(
             DATABASE_NAME,
-            7,
+            8,
             true,
             CoinDatabase.MIGRATION_4_6,
             CoinDatabase.MIGRATION_5_6,
             CoinDatabase.MIGRATION_6_7,
+            CoinDatabase.MIGRATION_7_8,
         )
         try {
             assertString(migratedDatabase, "SELECT `title` FROM `coins` WHERE `id` = 1", "Legacy")
@@ -240,6 +242,77 @@ class CoinDatabaseMigrationTest {
             }
             migratedDatabase.execSQL("INSERT INTO `coins` (`title`, `createdAt`) VALUES ('After migration', 131)")
             assertString(migratedDatabase, "SELECT `id` FROM `coins` WHERE `title` = 'After migration'", "51")
+        } finally {
+            migrationHelper.closeWhenFinished(migratedDatabase)
+            context.deleteDatabase(DATABASE_NAME)
+        }
+    }
+
+    @Test
+    fun migrationFromV7AllowsBlankAndDuplicateTitles() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(DATABASE_NAME)
+        val oldDatabase = migrationHelper.createDatabase(DATABASE_NAME, 7)
+        oldDatabase.execSQL(
+            "INSERT INTO `coins` (`id`, `title`, `createdAt`) VALUES " +
+                "(1, 'Coin', 123), (2, 'coin', 124), (3, '', 125)",
+        )
+        oldDatabase.execSQL(
+            "INSERT INTO `coin_images` (`id`, `coinId`, `fileName`, `width`, `height`, `createdAt`) " +
+                "VALUES (1, 1, 'first.jpg', 640, 480, 126), (2, 2, 'second.jpg', 640, 480, 127)",
+        )
+        oldDatabase.execSQL(
+            "INSERT INTO `visual_match_edges` " +
+                "(`sourceImageId`, `targetImageId`, `score`, `method`, `createdAt`) " +
+                "VALUES (1, 2, 0.9, 'ORB_RANSAC', 128)",
+        )
+        oldDatabase.execSQL(
+            "INSERT INTO `image_features` " +
+                "(`imageId`, `algorithmVersion`, `imageWidth`, `imageHeight`, `keypointsBlob`, " +
+                "`descriptorBytes`, `descriptorRows`, `descriptorCols`, `perceptualHash`, `updatedAt`) " +
+                "VALUES (1, 1, 640, 480, x'0102', x'0304', 1, 2, 123, 129)",
+        )
+        oldDatabase.execSQL("UPDATE `sqlite_sequence` SET `seq` = 50 WHERE `name` = 'coins'")
+        oldDatabase.execSQL("UPDATE `sqlite_sequence` SET `seq` = 50 WHERE `name` = 'coin_images'")
+        oldDatabase.close()
+
+        val migratedDatabase = migrationHelper.runMigrationsAndValidate(
+            DATABASE_NAME,
+            8,
+            true,
+            CoinDatabase.MIGRATION_7_8,
+        )
+        try {
+            assertString(migratedDatabase, "SELECT `title` FROM `coins` WHERE `id` = 1", "Coin")
+            assertString(migratedDatabase, "SELECT `title` FROM `coins` WHERE `id` = 2", "coin")
+            assertString(migratedDatabase, "SELECT `title` FROM `coins` WHERE `id` = 3", "")
+            assertString(migratedDatabase, "SELECT `fileName` FROM `coin_images` WHERE `id` = 1", "first.jpg")
+            assertString(migratedDatabase, "SELECT `fileName` FROM `coin_images` WHERE `id` = 2", "second.jpg")
+            assertString(
+                migratedDatabase,
+                "SELECT `method` FROM `visual_match_edges` WHERE `sourceImageId` = 1",
+                "ORB_RANSAC",
+            )
+            assertString(migratedDatabase, "SELECT `algorithmVersion` FROM `image_features` WHERE `imageId` = 1", "1")
+
+            migratedDatabase.execSQL("INSERT INTO `coins` (`title`, `createdAt`) VALUES ('', 130)")
+            assertString(migratedDatabase, "SELECT `id` FROM `coins` WHERE `createdAt` = 130", "51")
+            migratedDatabase.execSQL("INSERT INTO `coins` (`title`, `createdAt`) VALUES ('COIN', 131)")
+            migratedDatabase.query("SELECT `id` FROM `coins`").use { cursor ->
+                assertEquals(5, cursor.count)
+            }
+            migratedDatabase.query(
+                "SELECT `sql` FROM `sqlite_master` WHERE `type` = 'index' " +
+                    "AND `name` = 'index_coins_title'",
+            ).use { cursor ->
+                assertEquals(0, cursor.count)
+            }
+            migratedDatabase.query(
+                "SELECT `sql` FROM `sqlite_master` WHERE `type` = 'table' AND `name` = 'coins'",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertTrue(cursor.getString(0).contains("COLLATE NOCASE", ignoreCase = true))
+            }
         } finally {
             migrationHelper.closeWhenFinished(migratedDatabase)
             context.deleteDatabase(DATABASE_NAME)
