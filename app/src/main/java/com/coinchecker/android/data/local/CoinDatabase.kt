@@ -8,6 +8,9 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import java.util.Locale
 
+const val COIN_DATABASE_VERSION = 7
+const val COIN_DATABASE_NAME = "coin_checker.db"
+
 @Database(
     entities = [
         CoinEntity::class,
@@ -15,15 +18,16 @@ import java.util.Locale
         VisualMatchEdgeEntity::class,
         ImageFeatureEntity::class,
     ],
-    version = 7,
+    version = COIN_DATABASE_VERSION,
     exportSchema = true,
 )
 abstract class CoinDatabase : RoomDatabase() {
     abstract fun coinDao(): CoinDao
     abstract fun visualMatchDao(): VisualMatchDao
+    abstract fun backupDao(): CoinBackupDao
 
     companion object {
-        private const val DATABASE_NAME = "coin_checker.db"
+        const val DATABASE_NAME = COIN_DATABASE_NAME
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {

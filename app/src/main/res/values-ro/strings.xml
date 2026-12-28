@@ -107,4 +107,34 @@
     <string name="settings_similarity_threshold_description">Confidență combinată minimă, de la 0 la 100 la sută. Perechile cu acest procent sau mai mult devin candidate pentru revizuire.</string>
     <string name="settings_review_note">Potrivirile rămân candidate pentru revizuire. Schimbarea pragului nu îmbină automat monede și nu șterge fotografii.</string>
     <string name="settings_error_invalid">Introdu un număr întreg de la 0 la 100.</string>
+    <string name="settings_backup_title">Date și backup</string>
+    <string name="settings_backup_description">Exportă un fișier de backup pentru a păstra colecția, fotografiile și setările în afara stocării private a aplicației. Importul necesită confirmarea ta.</string>
+    <string name="backup_export">Exportă backup</string>
+    <string name="backup_import">Importă backup</string>
+    <string name="backup_working">Se procesează…</string>
+    <string name="backup_export_success">Backup exportat. Păstrează fișierul într-un loc sigur.</string>
+    <string name="backup_restore_success">Backup restaurat.</string>
+    <string name="backup_error_invalid">Backup-ul este deteriorat sau are o structură neacceptată. Datele actuale nu au fost modificate.</string>
+    <string name="backup_error_unsupported">Backup-ul a fost creat de o versiune neacceptată a aplicației. Datele actuale nu au fost modificate.</string>
+    <string name="backup_error_conflict">Aplicația conține deja date. Alege opțiunea de înlocuire din dialog pentru a restaura peste datele existente.</string>
+    <string name="backup_error_io">Backup-ul nu a putut fi citit sau scris. Verifică fișierul sau destinația selectată și încearcă din nou.</string>
+    <string name="backup_export_confirmation_title">Exportă un backup?</string>
+    <string name="backup_export_confirmation_message">Backup-ul include titlurile monedelor, fotografiile, datele de potrivire și setările. Fișierul nu este criptat. Alege o destinație sigură; oricine are fișierul îți poate vizualiza datele.</string>
+    <string name="backup_restore_confirmation_title">Restaurezi acest backup?</string>
+    <string name="backup_restore_summary">Backup-ul conține %1$s și %2$s.</string>
+    <string name="backup_restore_replace_warning">Aplicația conține acum %1$s. Restaurarea va înlocui colecția și setările actuale. Această acțiune nu poate fi anulată.</string>
+    <string name="backup_restore_replace_warning_generic">Aplicația conține date existente din colecție. Restaurarea le va înlocui pe acestea și setările curente. Această acțiune nu poate fi anulată.</string>
+    <string name="backup_restore_settings_note">Limba și setările de potrivire vor fi și ele restaurate.</string>
+    <string name="backup_restore_replace">Înlocuiește și restaurează</string>
+    <string name="backup_restore">Restaurează</string>
+    <plurals name="backup_coin_count">
+        <item quantity="one">%d monedă</item>
+        <item quantity="few">%d monede</item>
+        <item quantity="other">%d de monede</item>
+    </plurals>
+    <plurals name="backup_photo_count">
+        <item quantity="one">%d fotografie</item>
+        <item quantity="few">%d fotografii</item>
+        <item quantity="other">%d de fotografii</item>
+    </plurals>
 </resources>

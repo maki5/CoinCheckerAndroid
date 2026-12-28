@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- Exclude coin images and database from backups for privacy -->
+    <!-- Use Settings → Data & backup for an explicit, consented restore instead. -->
     <exclude domain="file" path="coin_images/" />
-    <exclude domain="database" path="coin_database" />
+    <exclude domain="database" path="coin_checker.db" />
+    <exclude domain="database" path="coin_checker.db-wal" />
+    <exclude domain="database" path="coin_checker.db-shm" />
+    <exclude domain="database" path="coin_checker.db-journal" />
+    <exclude domain="sharedpref" path="app_language_settings.xml" />
+    <exclude domain="sharedpref" path="coin_matching_settings.xml" />
 </full-backup-content>

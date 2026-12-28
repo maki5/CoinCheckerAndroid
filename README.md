@@ -86,7 +86,7 @@ export RELEASE_STORE_PASSWORD=your_store_password
 - **Resource shrinking**: Unused resources are removed
 - **ABI splits**: Each APK contains only its device's native libraries; the AAB supports Play delivery
 - **ProGuard rules**: Custom rules in `app/proguard-rules.pro` protect critical classes
-- **Backup rules**: Coin images and database are excluded from backups for privacy
+- **Backup rules**: Collection data is excluded from automatic Android backups; use **Settings → Data & backup** for an explicit export/restore
 
 ### Testing
 
@@ -97,7 +97,8 @@ Test dependencies and the instrumentation runner are configured in `app/build.gr
 
 The suite covers repository CRUD and pagination (including a 250-entry collection), coin identity/grouping,
 matching thresholds and duplicate-review decisions, navigation, Room reopen/migration paths, real image
-storage, corrupt images, resized images, interrupted temporary writes, and corrupt cached features.
+storage, corrupt images, resized images, interrupted temporary writes, corrupt cached features, and
+backup/restore round trips with conflict and damaged-archive handling.
 The image fixtures and their CC0 attribution are in `app/src/androidTest/assets/coin_samples/`.
 
 ### Remaining test and matching limitations
@@ -116,7 +117,9 @@ The image fixtures and their CC0 attribution are in `app/src/androidTest/assets/
 
 - All coin data (photos, titles, database) is stored locally on the device
 - Coin images are stored in app-private storage (`filesDir/coin_images/`)
-- Backup rules exclude coin images and database from Android backups
+- Automatic Android cloud/device backups exclude coin images, the database, and app settings
+- **Settings → Data & backup** exports a user-selected, unencrypted ZIP through Android's Storage Access Framework; it includes coin rows, photo files/metadata, visual-match data, and language/matching settings
+- Import requires confirmation, verifies archive contents and photo checksums, and replaces existing data only after an explicit conflict warning; failed validation leaves the current collection untouched
 - No analytics, tracking, or network communication
 - Camera permission is required only for taking photos
 
@@ -156,6 +159,7 @@ app/src/main/java/com/coinchecker/android/
 │   └── theme/             # Material 3 color/typography theme
 ├── domain/                # coin and photo models
 └── data/
+    ├── backup/            # versioned backup archives and restore coordination
     ├── local/             # Room entities, DAO, repository, and migrations
     └── storage/           # app-private image processing and storage
 ```
