@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.coinchecker.android.data.local.CoinDatabase
 import com.coinchecker.android.data.local.CoinRepository
 import com.coinchecker.android.data.local.RoomCoinRepository
+import com.coinchecker.android.data.matching.CoinMatchingServiceProvider
 import com.coinchecker.android.data.storage.AndroidCoinImageStorage
 import com.coinchecker.android.domain.CoinDuplicateCandidate
 import com.coinchecker.android.domain.CoinVisualGroup
@@ -250,9 +251,11 @@ class MainViewModelFactory(
             "Unknown ViewModel class: ${modelClass.name}"
         }
         val appContext = context.applicationContext
+        val matchingService = CoinMatchingServiceProvider.getInstance(appContext)
         val repository = RoomCoinRepository(
             database = CoinDatabase.getInstance(appContext),
             storage = AndroidCoinImageStorage(appContext),
+            duplicateCandidateProvider = matchingService,
         )
         return MainViewModel(
             repository = repository,

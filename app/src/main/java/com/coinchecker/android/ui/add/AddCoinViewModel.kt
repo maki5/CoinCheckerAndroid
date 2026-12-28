@@ -449,11 +449,12 @@ class AddCoinViewModelFactory(
         }
         val appContext = context.applicationContext
         val database = CoinDatabase.getInstance(appContext)
+        val matchingService = CoinMatchingServiceProvider.getInstance(appContext)
         val repository = RoomCoinRepository(
             database = database,
             storage = AndroidCoinImageStorage(appContext),
+            duplicateCandidateProvider = matchingService,
         )
-        val matchingService = CoinMatchingServiceProvider.getInstance(appContext)
         return AddCoinViewModel(repository, matchingService) as T
     }
 }

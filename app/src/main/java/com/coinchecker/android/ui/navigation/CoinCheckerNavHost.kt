@@ -2,8 +2,9 @@ package com.coinchecker.android.ui.navigation
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -33,10 +34,14 @@ import com.coinchecker.android.ui.main.MainViewModelFactory
 import com.coinchecker.android.ui.review.DuplicateReviewScreen
 import com.coinchecker.android.ui.review.DuplicateReviewViewModel
 import com.coinchecker.android.ui.review.DuplicateReviewViewModelFactory
+import com.coinchecker.android.ui.settings.SettingsScreen
+import com.coinchecker.android.ui.settings.SettingsViewModel
+import com.coinchecker.android.ui.settings.SettingsViewModelFactory
 
 object Routes {
     const val MAIN = "main"
     const val ADD_COIN = "add_coin"
+    const val SETTINGS = "settings"
     const val COIN_DETAIL = "coin_detail/{coinId}"
     const val DUPLICATE_REVIEW = "duplicate_review/{coinId}"
     const val COIN_ID_ARG = "coinId"
@@ -53,7 +58,9 @@ fun CoinCheckerNavHost(
     val context = LocalContext.current
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = currentRoute == Routes.MAIN || currentRoute == Routes.ADD_COIN
+    val showBottomBar = currentRoute == Routes.MAIN ||
+        currentRoute == Routes.ADD_COIN ||
+        currentRoute == Routes.SETTINGS
 
     val onNavigate: (String) -> Unit = { route ->
         if (route != currentRoute) {
@@ -90,6 +97,17 @@ fun CoinCheckerNavHost(
                             )
                         },
                         label = { Text(text = stringResource(R.string.add_coin_navigation_label)) },
+                    )
+                    NavigationBarItem(
+                        selected = currentRoute == Routes.SETTINGS,
+                        onClick = { onNavigate(Routes.SETTINGS) },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = stringResource(R.string.settings_navigation_label),
+                            )
+                        },
+                        label = { Text(text = stringResource(R.string.settings_navigation_label)) },
                     )
                 }
             }
@@ -129,6 +147,15 @@ fun CoinCheckerNavHost(
                             navController.navigate(Routes.MAIN) { launchSingleTop = true }
                         }
                     },
+                )
+            }
+            composable(Routes.SETTINGS) {
+                val settingsViewModel: SettingsViewModel = viewModel(
+                    factory = SettingsViewModelFactory(context),
+                )
+                SettingsScreen(
+                    viewModel = settingsViewModel,
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.coinchecker.android.data.local.CoinDatabase
 import com.coinchecker.android.data.local.CoinRepository
 import com.coinchecker.android.data.local.RoomCoinRepository
+import com.coinchecker.android.data.matching.CoinMatchingServiceProvider
 import com.coinchecker.android.data.storage.AndroidCoinImageStorage
 import com.coinchecker.android.domain.CoinDuplicateCandidate
 import com.coinchecker.android.domain.CoinWithImages
@@ -32,12 +33,15 @@ class DuplicateReviewViewModel(
     private val _uiState = MutableStateFlow(DuplicateReviewUiState())
     val uiState: StateFlow<DuplicateReviewUiState> = _uiState.asStateFlow()
     private val dismissedPairs = mutableSetOf<String>()
+    private var loadStarted = false
 
     init {
         load()
     }
 
     fun load() {
+        if (loadStarted && _uiState.value.isLoading) return
+        loadStarted = true
         _uiState.update { it.copy(isLoading = true, hasError = false) }
         viewModelScope.launch {
             try {
@@ -82,9 +86,11 @@ class DuplicateReviewViewModelFactory(
             "Unknown ViewModel class: ${modelClass.name}"
         }
         val appContext = context.applicationContext
+        val matchingService = CoinMatchingServiceProvider.getInstance(appContext)
         val repository = RoomCoinRepository(
             database = CoinDatabase.getInstance(appContext),
             storage = AndroidCoinImageStorage(appContext),
+            duplicateCandidateProvider = matchingService,
         )
         return DuplicateReviewViewModel(coinId, repository) as T
     }

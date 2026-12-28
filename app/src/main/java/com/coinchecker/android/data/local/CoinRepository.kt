@@ -12,6 +12,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
+/** Supplies duplicate candidates using the current matching configuration. */
+interface DuplicateCandidateProvider {
+    suspend fun getDuplicateCandidates(): List<CoinDuplicateCandidate>
+}
+
 interface CoinRepository {
     suspend fun addCoin(
         notes: String,
@@ -94,17 +99,20 @@ class RoomCoinRepository(
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val imageIndexer: CoinImageIndexer? = null,
     private val visualMatchDao: VisualMatchDao? = null,
+    private val duplicateCandidateProvider: DuplicateCandidateProvider? = null,
 ) : CoinRepository {
     constructor(
         database: CoinDatabase,
         storage: CoinImageStorage,
         imageIndexer: CoinImageIndexer? = null,
+        duplicateCandidateProvider: DuplicateCandidateProvider? = null,
     ) : this(
         dao = database.coinDao(),
         storage = storage,
         transactionRunner = RoomCoinTransactionRunner(database),
         imageIndexer = imageIndexer,
         visualMatchDao = database.visualMatchDao(),
+        duplicateCandidateProvider = duplicateCandidateProvider,
     )
 
     override suspend fun addCoin(
@@ -264,6 +272,15 @@ class RoomCoinRepository(
     }
 
     override suspend fun getDuplicateCandidates(): List<CoinDuplicateCandidate> {
+        duplicateCandidateProvider?.let { provider ->
+            return try {
+                provider.getDuplicateCandidates()
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                throw CoinRepositoryException("Could not evaluate duplicate candidates", exception)
+            }
+        }
         val coins = getCoins()
         val coinsById = coins.associateBy { it.coin.id }
         val imagesById = coins.flatMap { it.images }.associateBy { it.id }
