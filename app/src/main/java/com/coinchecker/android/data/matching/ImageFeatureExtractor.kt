@@ -6,14 +6,17 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.opencv.core.Mat
 import org.opencv.core.MatOfKeyPoint
+import org.opencv.core.Size
 import org.opencv.features2d.ORB
+import org.opencv.imgproc.Imgproc
 import java.io.File
 
 /**
  * Extracts ORB features from images for later matching.
  *
  * Images are decoded and normalized ([MatchingImageDecoder]): EXIF orientation applied,
- * largest dimension capped at [maxImageDimension], converted to grayscale. ORB keypoints
+ * largest dimension capped at [maxImageDimension], converted to grayscale. A conservative
+ * coin ROI mask and CLAHE normalization are applied before ORB when enabled. ORB keypoints
  * and binary descriptors are then computed with [ORB.detectAndCompute]. All work runs on
  * [Dispatchers.Default]; native `Mat`s are released before returning.
  *
@@ -23,6 +26,7 @@ import java.io.File
 class ImageFeatureExtractor(
     val maxImageDimension: Int = DEFAULT_MAX_IMAGE_DIMENSION,
     val orbFeatureCount: Int = DEFAULT_ORB_FEATURE_COUNT,
+    val coinRoiEnabled: Boolean = true,
 ) {
     private val decoder = MatchingImageDecoder(maxImageDimension)
 
@@ -89,9 +93,15 @@ class ImageFeatureExtractor(
         val orb = ORB.create(orbFeatureCount)
         val keypoints = MatOfKeyPoint()
         val descriptors = Mat()
-        val mask = Mat()
+        val normalized = Mat()
+        val emptyMask = Mat()
+        var roiMask: Mat? = null
         try {
-            orb.detectAndCompute(decoded.gray, mask, keypoints, descriptors)
+            if (coinRoiEnabled) {
+                roiMask = CoinRoiDetector.detectMask(decoded.gray)
+            }
+            normalizeGray(decoded.gray, normalized)
+            orb.detectAndCompute(normalized, roiMask ?: emptyMask, keypoints, descriptors)
             val rows = descriptors.rows()
             val cols = descriptors.cols()
             val descriptorBytes = ByteArray(rows * cols)
@@ -118,14 +128,35 @@ class ImageFeatureExtractor(
                 perceptualHash = decoded.perceptualHash,
             )
         } finally {
-            mask.release()
+            roiMask?.release()
+            emptyMask.release()
+            normalized.release()
             keypoints.release()
             descriptors.release()
+        }
+    }
+
+    private fun normalizeGray(source: Mat, destination: Mat) {
+        try {
+            val clahe = Imgproc.createCLAHE(
+                CLAHE_CLIP_LIMIT,
+                Size(CLAHE_TILES.toDouble(), CLAHE_TILES.toDouble()),
+            )
+            try {
+                clahe.apply(source, destination)
+            } finally {
+                clahe.collectGarbage()
+            }
+        } catch (_: Exception) {
+            // Keep matching available if OpenCV cannot normalize this particular image.
+            source.copyTo(destination)
         }
     }
 
     companion object {
         const val DEFAULT_MAX_IMAGE_DIMENSION = 1280
         const val DEFAULT_ORB_FEATURE_COUNT = 1000
+        private const val CLAHE_CLIP_LIMIT = 2.0
+        private const val CLAHE_TILES = 8
     }
 }

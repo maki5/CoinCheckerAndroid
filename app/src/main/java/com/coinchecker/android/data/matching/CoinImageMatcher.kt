@@ -16,8 +16,13 @@ class CoinImageMatcher(
     maxImageDimension: Int = ImageFeatureExtractor.DEFAULT_MAX_IMAGE_DIMENSION,
     orbFeatureCount: Int = ImageFeatureExtractor.DEFAULT_ORB_FEATURE_COUNT,
     private val settingsRepository: MatchingSettingsRepository? = null,
+    coinRoiEnabled: Boolean = true,
 ) {
-    private val featureExtractor = ImageFeatureExtractor(maxImageDimension, orbFeatureCount)
+    private val featureExtractor = ImageFeatureExtractor(
+        maxImageDimension = maxImageDimension,
+        orbFeatureCount = orbFeatureCount,
+        coinRoiEnabled = coinRoiEnabled,
+    )
     private val matcher = ImageMatcher()
 
     private fun currentThresholds(overrides: MatchThresholds?): MatchThresholds =
