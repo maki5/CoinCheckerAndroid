@@ -10,6 +10,7 @@ import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.ZoomState
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -21,13 +22,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.coinchecker.android.R
 import com.coinchecker.android.data.storage.CAMERA_CAPTURE_PREFIX
@@ -80,9 +81,49 @@ fun CameraCapture(
     var isFlashSupported by remember { mutableStateOf(false) }
     var focusPoint by remember { mutableStateOf<PointF?>(null) }
     var showFocusIndicator by remember { mutableStateOf(false) }
+    var zoomState by remember { mutableStateOf<ZoomState?>(null) }
+    var selectedZoomRatio by remember { mutableStateOf(1f) }
+    var zoomRequestId by remember { mutableStateOf(0) }
+    val zoomStateObserver = remember {
+        Observer<ZoomState?> { state ->
+            zoomState = state
+            selectedZoomRatio = state?.zoomRatio ?: 1f
+        }
+    }
+    val zoomRatios = zoomState?.let {
+        supportedCameraZoomRatios(it.minZoomRatio, it.maxZoomRatio)
+    }.orEmpty()
+
+    fun selectZoomRatio(ratio: Float) {
+        val camera = cameraReference[0] ?: return
+        val future = try {
+            camera.cameraControl.setZoomRatio(ratio)
+        } catch (_: Exception) {
+            return
+        }
+        val requestId = ++zoomRequestId
+        future.addListener({
+            if (isDisposed || future.isCancelled ||
+                cameraReference[0] !== camera || requestId != zoomRequestId
+            ) {
+                return@addListener
+            }
+            try {
+                future.get()
+                selectedZoomRatio = ratio
+            } catch (_: Exception) {
+                val state = camera.cameraInfo.zoomState.value
+                if (state != null) {
+                    zoomState = state
+                    selectedZoomRatio = state.zoomRatio
+                }
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
 
     LaunchedEffect(lifecycleOwner, context) {
         try {
+            cameraReference[0]?.cameraInfo?.zoomState?.removeObserver(zoomStateObserver)
             val provider = awaitCameraProvider(context)
             ensureActive()
             providerReference[0] = provider
@@ -90,6 +131,10 @@ fun CameraCapture(
                 preview.setSurfaceProvider(previewView.surfaceProvider)
             }
             imageCapture.targetRotation = previewView.display?.rotation ?: Surface.ROTATION_0
+            cameraReference[0] = null
+            zoomState = null
+            selectedZoomRatio = 1f
+            zoomRequestId += 1
             provider.unbindAll()
             val camera = provider.bindToLifecycle(
                 lifecycleOwner,
@@ -99,6 +144,7 @@ fun CameraCapture(
             )
             cameraReference[0] = camera
             isFlashSupported = camera.cameraInfo.hasFlashUnit()
+            camera.cameraInfo.zoomState.observe(lifecycleOwner, zoomStateObserver)
         } catch (exception: CancellationException) {
             throw exception
         } catch (_: Exception) {
@@ -109,6 +155,7 @@ fun CameraCapture(
     DisposableEffect(Unit) {
         onDispose {
             isDisposed = true
+            cameraReference[0]?.cameraInfo?.zoomState?.removeObserver(zoomStateObserver)
             providerReference[0]?.unbindAll()
         }
     }
@@ -169,7 +216,16 @@ fun CameraCapture(
                     )
                 }
             }
-            
+
+            CameraZoomSelector(
+                ratios = zoomRatios,
+                selectedRatio = selectedZoomRatio,
+                onSelect = ::selectZoomRatio,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp),
+            )
+
             // Focus indicator overlay
             if (showFocusIndicator && focusPoint != null) {
                 Box(
