@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CoinChecker</string>
-    <string name="welcome_title">Welcome to CoinChecker</string>
-    <string name="welcome_message">Start building your coin collection and keep track of your coins.</string>
-    <string name="get_started">Get started</string>
-    <string name="skip_welcome">Skip for now</string>
     <string name="collection_empty_message">Your coin collection is empty. Add your first coin to get started.</string>
     <string name="add_coin">Add coin</string>
     <string name="add_coin_title">Add a coin</string>
@@ -45,6 +41,10 @@
     <string name="delete">Delete</string>
     <string name="delete_coin">Delete coin</string>
     <string name="delete_coin_confirmation">Delete this collection entry and its attached photos? Other entries are not deleted. This cannot be undone.</string>
+    <string name="delete_photo">Delete photo</string>
+    <string name="delete_photo_description">Delete photo %1$d from Coin #%2$d</string>
+    <string name="delete_photo_confirmation">Delete this photo from Coin #%1$d? Other photos are kept. If it is that coin’s last photo, the coin entry will also be deleted.</string>
+    <string name="error_delete_photo">The photo could not be deleted. Try again.</string>
     <string name="cancel">Cancel</string>
     <string name="coin_not_found">This coin could not be found.</string>
     <string name="error_coin_load">This coin could not be loaded. Try again.</string>

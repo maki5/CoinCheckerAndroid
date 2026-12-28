@@ -21,6 +21,7 @@ enum class CoinDetailError {
     NOT_FOUND,
     SAVE_FAILED,
     DELETE_FAILED,
+    DELETE_IMAGE_FAILED,
 }
 
 data class CoinDetailUiState(
@@ -29,6 +30,7 @@ data class CoinDetailUiState(
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
     val isDeleting: Boolean = false,
+    val isDeletingImage: Boolean = false,
     val isSaved: Boolean = false,
     val isDeleted: Boolean = false,
     val error: CoinDetailError? = null,
@@ -84,7 +86,7 @@ class CoinDetailViewModel(
 
     fun saveNotes() {
         val snapshot = _uiState.value
-        if (snapshot.isSaving || snapshot.isDeleting || snapshot.coin == null) return
+        if (snapshot.isSaving || snapshot.isDeleting || snapshot.isDeletingImage || snapshot.coin == null) return
 
         viewModelScope.launch {
             _uiState.update {
@@ -124,7 +126,7 @@ class CoinDetailViewModel(
 
     fun deleteCoin() {
         val snapshot = _uiState.value
-        if (snapshot.isSaving || snapshot.isDeleting || snapshot.coin == null) return
+        if (snapshot.isSaving || snapshot.isDeleting || snapshot.isDeletingImage || snapshot.coin == null) return
 
         viewModelScope.launch {
             _uiState.update {
@@ -146,6 +148,59 @@ class CoinDetailViewModel(
             } catch (_: Exception) {
                 _uiState.update {
                     it.copy(isDeleting = false, error = CoinDetailError.DELETE_FAILED)
+                }
+            }
+        }
+    }
+
+    fun deleteImage(imageId: Long) {
+        val snapshot = _uiState.value
+        val image = snapshot.coin?.images?.firstOrNull { it.id == imageId } ?: return
+        if (snapshot.isSaving || snapshot.isDeleting || snapshot.isDeletingImage) return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(isDeletingImage = true, error = null)
+            }
+            try {
+                val deleted = repository.deleteCoinImage(image.coinId, image.id)
+                if (!deleted) {
+                    _uiState.update {
+                        it.copy(
+                            isDeletingImage = false,
+                            error = CoinDetailError.DELETE_IMAGE_FAILED,
+                        )
+                    }
+                    return@launch
+                }
+                val refreshed = try {
+                    repository.getCoinVisualGroup(coinId)
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (_: Exception) {
+                    _uiState.update { it.copy(isDeletingImage = false) }
+                    loadCoin()
+                    return@launch
+                }
+                val coinDeleted = refreshed == null
+                _uiState.update {
+                    it.copy(
+                        coin = if (coinDeleted) it.coin else refreshed,
+                        notes = it.notes,
+                        isDeletingImage = false,
+                        isSaved = false,
+                        isDeleted = coinDeleted,
+                        error = null,
+                    )
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isDeletingImage = false,
+                        error = CoinDetailError.DELETE_IMAGE_FAILED,
+                    )
                 }
             }
         }

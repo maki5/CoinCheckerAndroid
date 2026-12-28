@@ -23,6 +23,9 @@ interface CoinDao {
     @Query("DELETE FROM coins WHERE id = :coinId")
     suspend fun deleteCoin(coinId: Long): Int
 
+    @Query("DELETE FROM coin_images WHERE id = :imageId")
+    suspend fun deleteCoinImage(imageId: Long): Int
+
     @Query("SELECT * FROM coins WHERE id = :coinId")
     suspend fun findCoinById(coinId: Long): CoinEntity?
 

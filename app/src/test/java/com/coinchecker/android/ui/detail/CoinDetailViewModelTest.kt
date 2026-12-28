@@ -1,6 +1,8 @@
 package com.coinchecker.android.ui.detail
 
 import com.coinchecker.android.data.InMemoryCoinRepository
+import com.coinchecker.android.data.local.CoinRepository
+import com.coinchecker.android.data.local.CoinRepositoryException
 import com.coinchecker.android.domain.Coin
 import com.coinchecker.android.domain.CoinImage
 import com.coinchecker.android.domain.CoinWithImages
@@ -94,6 +96,83 @@ class CoinDetailViewModelTest {
         assertFalse(viewModel.uiState.value.isDeleting)
         assertFalse(viewModel.uiState.value.isDeleted)
         assertEquals("Notes", repository.getCoin(1L)?.coin?.notes)
+    }
+
+    @Test
+    fun `deleting one photo keeps the coin and refreshes the remaining photos`() = runTest {
+        val original = coin(1L, "Notes").let { value ->
+            value.copy(images = value.images + value.images.single().copy(id = 2L, fileName = "image_2.jpg"))
+        }
+        val repository = InMemoryCoinRepository(listOf(original))
+        val viewModel = CoinDetailViewModel(1L, repository)
+
+        viewModel.deleteImage(2L)
+
+        assertEquals(1L, viewModel.uiState.value.coin?.coin?.id)
+        assertEquals(listOf(1L), viewModel.uiState.value.coin?.images?.map { it.id })
+        assertEquals(listOf(1L), repository.getCoin(1L)?.images?.map { it.id })
+        assertFalse(viewModel.uiState.value.isDeleted)
+        assertFalse(viewModel.uiState.value.isDeletingImage)
+    }
+
+    @Test
+    fun `deleting the last photo marks the coin deleted`() = runTest {
+        val repository = InMemoryCoinRepository(listOf(coin(1L, "Notes")))
+        val viewModel = CoinDetailViewModel(1L, repository)
+
+        viewModel.deleteImage(1L)
+
+        assertTrue(viewModel.uiState.value.isDeleted)
+        assertFalse(viewModel.uiState.value.isDeletingImage)
+        assertNull(viewModel.uiState.value.error)
+        assertNull(repository.getCoin(1L))
+    }
+
+    @Test
+    fun `failed photo deletion preserves the current photos`() = runTest {
+        val repository = InMemoryCoinRepository(listOf(coin(1L, "Notes"))).apply {
+            failOnDeleteImage = true
+        }
+        val viewModel = CoinDetailViewModel(1L, repository)
+
+        viewModel.deleteImage(1L)
+
+        assertEquals(CoinDetailError.DELETE_IMAGE_FAILED, viewModel.uiState.value.error)
+        assertFalse(viewModel.uiState.value.isDeletingImage)
+        assertEquals(1, viewModel.uiState.value.coin?.images?.size)
+        assertEquals(1, repository.getCoin(1L)?.images?.size)
+    }
+
+    @Test
+    fun `refresh failure after photo deletion reloads instead of reporting delete failure`() = runTest {
+        val original = coin(1L, "Notes").let { value ->
+            value.copy(images = value.images + value.images.single().copy(id = 2L, fileName = "image_2.jpg"))
+        }
+        val delegate = InMemoryCoinRepository(listOf(original))
+        val repository = RefreshFailingCoinRepository(delegate)
+        val viewModel = CoinDetailViewModel(1L, repository)
+        repository.failRefresh = true
+
+        viewModel.deleteImage(2L)
+
+        assertEquals(CoinDetailError.LOAD_FAILED, viewModel.uiState.value.error)
+        assertFalse(viewModel.uiState.value.isDeletingImage)
+        assertEquals(1, delegate.getCoin(1L)?.images?.size)
+
+        repository.failRefresh = false
+        viewModel.loadCoin()
+        assertEquals(listOf(1L), viewModel.uiState.value.coin?.images?.map { it.id })
+    }
+
+    private class RefreshFailingCoinRepository(
+        private val delegate: InMemoryCoinRepository,
+    ) : CoinRepository by delegate {
+        var failRefresh = false
+
+        override suspend fun getCoinVisualGroup(coinId: Long): CoinWithImages? {
+            if (failRefresh) throw CoinRepositoryException("refresh failed")
+            return delegate.getCoinVisualGroup(coinId)
+        }
     }
 
     private fun coin(id: Long, notes: String): CoinWithImages = CoinWithImages(
