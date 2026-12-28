@@ -73,7 +73,7 @@ class MainViewModelTest {
         viewModel.loadCoins()
 
         assertEquals(25, viewModel.uiState.value.coins.size)
-        assertEquals("New coin", viewModel.uiState.value.coins.first().coin.notes)
+        assertEquals("New coin", viewModel.uiState.value.coins.first().coin.title)
         assertEquals(26 to 0, repository.pageRequests.last())
     }
 
@@ -108,7 +108,7 @@ class MainViewModelTest {
     private fun coin(id: Long): CoinWithImages = CoinWithImages(
         coin = Coin(
             id = id,
-            notes = "Coin $id",
+            title = "Coin $id",
             createdAt = id,
         ),
         images = listOf(

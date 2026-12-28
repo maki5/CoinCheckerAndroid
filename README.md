@@ -1,12 +1,12 @@
 # CoinCheckerAndroid
 
-An Android app for building a local coin collection from photos and optional notes.
+An Android app for building a local coin collection from photos and required, unique titles.
 
 ## Scope
 
 - Take photos with the camera or choose existing photos.
-- Store coin photos and optional notes locally.
-- Browse saved coin photos and notes.
+- Store coin photos and required, unique titles locally.
+- Browse saved coin photos and titles.
 
 ## Changelog
 
@@ -114,7 +114,7 @@ The image fixtures and their CC0 attribution are in `app/src/androidTest/assets/
 
 ### Privacy & Data
 
-- All coin data (photos, notes, database) is stored locally on the device
+- All coin data (photos, titles, database) is stored locally on the device
 - Coin images are stored in app-private storage (`filesDir/coin_images/`)
 - Backup rules exclude coin images and database from Android backups
 - No analytics, tracking, or network communication

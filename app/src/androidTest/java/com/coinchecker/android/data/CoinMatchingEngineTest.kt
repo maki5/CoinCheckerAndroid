@@ -157,8 +157,8 @@ class CoinMatchingEngineTest {
         try {
             val repository = RoomCoinRepository(database, storage)
             runBlocking {
-                val saved = sourceFiles.map { source ->
-                    repository.addCoin("Coin", source.toURI().toString()).also { coin ->
+                val saved = sourceFiles.mapIndexed { index, source ->
+                    repository.addCoin("Coin $index", source.toURI().toString()).also { coin ->
                         storedFiles += storage.fileFor(coin.images.single().fileName)
                     }
                 }

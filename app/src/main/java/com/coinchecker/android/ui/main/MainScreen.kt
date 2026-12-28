@@ -462,12 +462,12 @@ private fun CoinImageThumbnail(
 
 @Composable
 private fun CoinTitle(coinWithImages: CoinWithImages) {
-    val notes = coinWithImages.coin.notes
+    val title = coinWithImages.coin.title
     Text(
-        text = if (notes.isBlank()) {
+        text = if (title.isBlank()) {
             stringResource(R.string.coin_default_title)
         } else {
-            notes
+            title
         },
         style = MaterialTheme.typography.titleMedium,
     )

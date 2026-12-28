@@ -139,12 +139,12 @@ class MainViewModelCollectionTest {
     }
 
     @Test
-    fun `search filters the ALL view using notes and photo names`() {
+    fun `search filters the ALL view using title and photo names`() {
         val repository = InMemoryCoinRepository(
             listOf(
-                coin(1, notes = "Alpha"),
-                coin(2, notes = "Beta", imageIds = listOf(21)),
-                coin(3, notes = "Gamma"),
+                coin(1, title = "Alpha"),
+                coin(2, title = "Beta", imageIds = listOf(21)),
+                coin(3, title = "Gamma"),
             ),
         )
         val viewModel = MainViewModel(repository)
@@ -165,9 +165,9 @@ class MainViewModelCollectionTest {
     fun `search within UNIQUE excludes grouped entries`() {
         val repository = InMemoryCoinRepository(
             listOf(
-                coin(1, notes = "Alpha", imageIds = listOf(11), groupId = 100),
-                coin(2, notes = "Alpha", imageIds = listOf(21), groupId = 100),
-                coin(3, notes = "Beta", imageIds = listOf(31), groupId = 200),
+                coin(1, title = "Alpha", imageIds = listOf(11), groupId = 100),
+                coin(2, title = "Alpha", imageIds = listOf(21), groupId = 100),
+                coin(3, title = "Beta", imageIds = listOf(31), groupId = 200),
             ),
         )
         val viewModel = MainViewModel(repository)
@@ -186,9 +186,9 @@ class MainViewModelCollectionTest {
     fun `search within SIMILAR filters groups after detecting them`() {
         val repository = InMemoryCoinRepository(
             listOf(
-                coin(1, notes = "Alpha", imageIds = listOf(11), groupId = 100),
-                coin(2, notes = "Beta", imageIds = listOf(21), groupId = 100),
-                coin(3, notes = "Gamma", imageIds = listOf(31)),
+                coin(1, title = "Alpha", imageIds = listOf(11), groupId = 100),
+                coin(2, title = "Beta", imageIds = listOf(21), groupId = 100),
+                coin(3, title = "Gamma", imageIds = listOf(31)),
             ),
         )
         val viewModel = MainViewModel(repository)
@@ -206,7 +206,7 @@ class MainViewModelCollectionTest {
 
     @Test
     fun `isSearchEmpty is true when nothing matches`() {
-        val repository = InMemoryCoinRepository(listOf(coin(1, notes = "Alpha")))
+        val repository = InMemoryCoinRepository(listOf(coin(1, title = "Alpha")))
         val viewModel = MainViewModel(repository)
         viewModel.loadCoins()
 
@@ -218,11 +218,11 @@ class MainViewModelCollectionTest {
 
     private fun coin(
         id: Long,
-        notes: String = "Coin $id",
+        title: String = "Coin $id",
         imageIds: List<Long> = listOf(id * 10),
         groupId: Long? = null,
     ) = CoinWithImages(
-        coin = Coin(id = id, notes = notes, createdAt = id),
+        coin = Coin(id = id, title = title, createdAt = id),
         images = imageIds.map { imageId ->
             CoinImage(
                 id = imageId,

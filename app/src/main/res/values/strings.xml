@@ -13,7 +13,9 @@
     <string name="remove_photo">Remove photo</string>
     <string name="selected_photo_description">Selected coin photo preview</string>
     <string name="photo_placeholder">Add a photo to get started</string>
-    <string name="notes_label">Notes (optional)</string>
+    <string name="title_label">Title</string>
+    <string name="error_title_required">Enter a title before saving.</string>
+    <string name="error_duplicate_title">A coin with this title already exists. Choose a different title.</string>
     <string name="save_coin">Save coin</string>
     <string name="error_no_image">Add a photo before saving the coin.</string>
     <string name="error_camera_permission_denied">Camera permission was denied. You can still choose a photo from files.</string>
@@ -32,8 +34,8 @@
     <string name="coin_detail_title">Coin details</string>
     <string name="coin_identifier">Coin #%1$d</string>
     <string name="coin_created">Added %1$s</string>
-    <string name="save_notes">Save notes</string>
-    <string name="notes_saved">Notes saved.</string>
+    <string name="save_title">Save title</string>
+    <string name="title_saved">Title saved.</string>
     <string name="attached_photos">Attached photos</string>
     <string name="no_attached_photos">No photos are attached to this coin.</string>
     <string name="coin_detail_image_description">Attached coin photo %1$d</string>
@@ -47,7 +49,7 @@
     <string name="cancel">Cancel</string>
     <string name="coin_not_found">This coin could not be found.</string>
     <string name="error_coin_load">This coin could not be loaded. Try again.</string>
-    <string name="error_save_notes">The notes could not be saved. Try again.</string>
+    <string name="error_save_title">The title could not be saved. Try again.</string>
     <string name="error_delete_coin">The coin could not be deleted. Try again.</string>
     <string name="matching_in_progress">Comparing this photo with your collection…</string>
     <string name="matching_no_results">No similarities found.</string>
@@ -64,7 +66,7 @@
     <string name="confirm_attach">Confirm attach</string>
     <string name="confirm_attach_title">Confirm this match?</string>
     <string name="non_exact_match_confirmation">This is not an exact match. Attach the photo to Coin #%1$d only if it shows the same coin?</string>
-    <string name="no_notes">No notes</string>
+    <string name="no_title">No title</string>
     <string name="search_coins">Search coins</string>
     <string name="collection_view_all">All</string>
     <string name="collection_view_unique">Unique</string>

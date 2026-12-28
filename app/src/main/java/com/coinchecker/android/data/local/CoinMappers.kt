@@ -5,7 +5,7 @@ import com.coinchecker.android.domain.CoinImage
 
 fun CoinEntity.toDomain(): Coin = Coin(
     id = id,
-    notes = notes,
+    title = title,
     createdAt = createdAt,
 )
 

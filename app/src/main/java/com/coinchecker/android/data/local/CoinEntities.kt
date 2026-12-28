@@ -1,5 +1,6 @@
 package com.coinchecker.android.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -7,12 +8,16 @@ import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "coins",
-    indices = [Index(value = ["createdAt"])],
+    indices = [
+        Index(value = ["createdAt"]),
+        Index(value = ["title"], unique = true),
+    ],
 )
 data class CoinEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
-    val notes: String,
+    @ColumnInfo(collate = ColumnInfo.NOCASE)
+    val title: String,
     val createdAt: Long,
 )
 

@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.coinchecker.android.data.local.CoinDatabase
 import com.coinchecker.android.data.local.CoinRepository
 import com.coinchecker.android.data.local.CoinRepositoryException
+import com.coinchecker.android.data.local.CoinTitleRequiredException
+import com.coinchecker.android.data.local.DuplicateCoinTitleException
 import com.coinchecker.android.data.local.RoomCoinRepository
 import com.coinchecker.android.data.matching.CoinMatchCandidate
 import com.coinchecker.android.data.matching.CoinMatchingServiceApi
@@ -34,6 +36,8 @@ enum class AddCoinError {
     CAMERA_ERROR,
     IMAGE_SAVE_FAILED,
     SAVE_FAILED,
+    TITLE_REQUIRED,
+    DUPLICATE_TITLE,
 }
 
 enum class MatchingUiStatus {
@@ -44,7 +48,7 @@ enum class MatchingUiStatus {
 }
 
 data class AddCoinUiState(
-    val notes: String = "",
+    val title: String = "",
     val selectedImageUri: String? = null,
     val photoDraft: CoinPhotoDraft? = null,
     val isCameraVisible: Boolean = false,
@@ -75,8 +79,8 @@ class AddCoinViewModel(
     private var selectionVersion = 0L
     private var saveTransactionStarted = false
 
-    fun updateNotes(value: String) {
-        _uiState.update { it.copy(notes = value, error = null) }
+    fun updateTitle(value: String) {
+        _uiState.update { it.copy(title = value, error = null) }
     }
 
     /** Starts processing and matching immediately; no collection row is created here. */
@@ -230,12 +234,16 @@ class AddCoinViewModel(
         ) {
             return
         }
+        if (snapshot.title.isBlank()) {
+            _uiState.update { it.copy(error = AddCoinError.TITLE_REQUIRED) }
+            return
+        }
 
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, error = null) }
             saveTransactionStarted = true
             try {
-                repository.savePhotoAsCoin(snapshot.notes, draft)
+                repository.savePhotoAsCoin(snapshot.title, draft)
                 saveTransactionStarted = false
                 _uiState.update { completeSave(it) }
             } catch (exception: CancellationException) {
@@ -245,6 +253,12 @@ class AddCoinViewModel(
             } catch (_: CoinImageStorageException) {
                 saveTransactionStarted = false
                 _uiState.update { it.copy(isSaving = false, error = AddCoinError.IMAGE_SAVE_FAILED) }
+            } catch (_: CoinTitleRequiredException) {
+                saveTransactionStarted = false
+                _uiState.update { it.copy(isSaving = false, error = AddCoinError.TITLE_REQUIRED) }
+            } catch (_: DuplicateCoinTitleException) {
+                saveTransactionStarted = false
+                _uiState.update { it.copy(isSaving = false, error = AddCoinError.DUPLICATE_TITLE) }
             } catch (_: CoinRepositoryException) {
                 saveTransactionStarted = false
                 _uiState.update { it.copy(isSaving = false, error = AddCoinError.SAVE_FAILED) }

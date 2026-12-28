@@ -57,6 +57,7 @@ fun CoinDetailScreen(
     coinId: Long,
     onBack: () -> Unit,
     onDeleted: () -> Unit = {},
+    onSaved: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: CoinDetailViewModel = viewModel(
         factory = CoinDetailViewModelFactory(LocalContext.current, coinId),
@@ -67,11 +68,16 @@ fun CoinDetailScreen(
     val storage = remember(context) { AndroidCoinImageStorage(context) }
     var showDeleteConfirmation by rememberSaveable { mutableStateOf(false) }
     var pendingImageId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var previousSaved by remember { mutableStateOf(uiState.isSaved) }
     val coin = uiState.coin
     val imagePendingDeletion = coin?.images?.firstOrNull { it.id == pendingImageId }
 
     LaunchedEffect(uiState.isDeleted) {
         if (uiState.isDeleted) onDeleted()
+    }
+    LaunchedEffect(uiState.isSaved) {
+        if (uiState.isSaved && !previousSaved) onSaved()
+        previousSaved = uiState.isSaved
     }
 
     Scaffold(
@@ -127,15 +133,15 @@ fun CoinDetailScreen(
                 CoinDetailContent(
                     modifier = Modifier.padding(innerPadding),
                     coin = coin,
-                    notes = uiState.notes,
+                    title = uiState.title,
                     isSaving = uiState.isSaving,
                     isDeleting = uiState.isDeleting,
                     isDeletingImage = uiState.isDeletingImage,
                     isSaved = uiState.isSaved,
                     error = uiState.error,
                     storage = storage,
-                    onNotesChange = viewModel::updateNotes,
-                    onSaveNotes = viewModel::saveNotes,
+                    onTitleChange = viewModel::updateTitle,
+                    onSaveTitle = viewModel::saveTitle,
                     onDeleteImage = { pendingImageId = it.id },
                 )
             }
@@ -197,15 +203,15 @@ fun CoinDetailScreen(
 private fun CoinDetailContent(
     modifier: Modifier,
     coin: CoinWithImages,
-    notes: String,
+    title: String,
     isSaving: Boolean,
     isDeleting: Boolean,
     isDeletingImage: Boolean,
     isSaved: Boolean,
     error: CoinDetailError?,
     storage: AndroidCoinImageStorage,
-    onNotesChange: (String) -> Unit,
-    onSaveNotes: () -> Unit,
+    onTitleChange: (String) -> Unit,
+    onSaveTitle: () -> Unit,
     onDeleteImage: (CoinImage) -> Unit,
 ) {
     val dateLocale = LocalConfiguration.current.locales[0]
@@ -233,27 +239,30 @@ private fun CoinDetailContent(
         }
         item {
             OutlinedTextField(
-                value = notes,
-                onValueChange = onNotesChange,
-                label = { Text(text = stringResource(R.string.notes_label)) },
+                value = title,
+                onValueChange = onTitleChange,
+                label = { Text(text = stringResource(R.string.title_label)) },
                 enabled = !isSaving && !isDeleting && !isDeletingImage,
+                singleLine = true,
+                isError = error == CoinDetailError.TITLE_REQUIRED ||
+                    error == CoinDetailError.DUPLICATE_TITLE,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         item {
             Button(
-                onClick = onSaveNotes,
-                enabled = !isSaving && !isDeleting && !isDeletingImage && notes != coin.coin.notes,
+                onClick = onSaveTitle,
+                enabled = !isSaving && !isDeleting && !isDeletingImage && title != coin.coin.title,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(text = stringResource(R.string.save_notes))
+                Text(text = stringResource(R.string.save_title))
             }
             if (isSaving) {
                 CenteredProgress()
             }
             if (isSaved) {
                 Text(
-                    text = stringResource(R.string.notes_saved),
+                    text = stringResource(R.string.title_saved),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -368,7 +377,9 @@ private fun DetailMessage(
 private fun CoinDetailError.messageResource(): Int = when (this) {
     CoinDetailError.LOAD_FAILED -> R.string.error_coin_load
     CoinDetailError.NOT_FOUND -> R.string.coin_not_found
-    CoinDetailError.SAVE_FAILED -> R.string.error_save_notes
+    CoinDetailError.SAVE_FAILED -> R.string.error_save_title
     CoinDetailError.DELETE_FAILED -> R.string.error_delete_coin
     CoinDetailError.DELETE_IMAGE_FAILED -> R.string.error_delete_photo
+    CoinDetailError.TITLE_REQUIRED -> R.string.error_title_required
+    CoinDetailError.DUPLICATE_TITLE -> R.string.error_duplicate_title
 }

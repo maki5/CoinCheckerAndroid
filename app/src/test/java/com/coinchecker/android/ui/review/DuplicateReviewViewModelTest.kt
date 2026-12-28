@@ -69,7 +69,7 @@ class DuplicateReviewViewModelTest {
     }
 
     private fun coin(id: Long, imageId: Long, groupId: Long? = null) = CoinWithImages(
-        coin = Coin(id = id, notes = "Coin $id", createdAt = id),
+        coin = Coin(id = id, title = "Coin $id", createdAt = id),
         images = listOf(
             CoinImage(
                 id = imageId,

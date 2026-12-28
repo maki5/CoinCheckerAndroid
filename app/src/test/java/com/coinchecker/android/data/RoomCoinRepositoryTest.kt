@@ -5,6 +5,8 @@ import com.coinchecker.android.data.local.CoinEntity
 import com.coinchecker.android.data.local.CoinImageEntity
 import com.coinchecker.android.data.local.CoinImageIndexer
 import com.coinchecker.android.data.local.CoinRepositoryException
+import com.coinchecker.android.data.local.CoinTitleRequiredException
+import com.coinchecker.android.data.local.DuplicateCoinTitleException
 import com.coinchecker.android.data.local.CoinTransactionRunner
 import com.coinchecker.android.data.local.ImageFeatureEntity
 import com.coinchecker.android.data.local.RoomCoinRepository
@@ -26,31 +28,61 @@ import org.junit.Test
 
 class RoomCoinRepositoryTest {
     @Test
-    fun `saved notes and image can be read by a new repository instance`() = runBlocking {
+    fun `saved title and image can be read by a new repository instance`() = runBlocking {
         val dao = FakeCoinDao()
         val storage = FakeCoinImageStorage()
         val repository = repository(dao, storage)
 
         val saved = repository.addCoin(
-            notes = "  Weekend coin  ",
+            title = "  Weekend coin  ",
             imageUri = "content://photos/first",
         )
         val afterRestart = repository(dao, storage).getCoin(saved.coin.id)
 
         assertEquals(1, dao.coins.size)
-        assertEquals("Weekend coin", saved.coin.notes)
-        assertEquals(saved.coin.notes, afterRestart?.coin?.notes)
+        assertEquals("Weekend coin", saved.coin.title)
+        assertEquals(saved.coin.title, afterRestart?.coin?.title)
         assertEquals(saved.images.single().fileName, afterRestart?.images?.single()?.fileName)
         assertEquals("content://photos/first", storage.temporaryUri)
     }
 
     @Test
-    fun `notes are optional`() = runBlocking {
-        val repository = repository(FakeCoinDao(), FakeCoinImageStorage())
+    fun `blank titles are rejected without creating a coin`() = runBlocking {
+        val dao = FakeCoinDao()
+        val repository = repository(dao, FakeCoinImageStorage())
 
-        val saved = repository.addCoin(notes = " ", imageUri = "content://photos/no-notes")
+        assertThrows(CoinTitleRequiredException::class.java) {
+            runBlocking {
+                repository.addCoin(title = " ", imageUri = "content://photos/no-title")
+            }
+        }
+        assertTrue(dao.coins.isEmpty())
 
-        assertEquals("", saved.coin.notes)
+        val draft = repository.preparePhoto("content://photos/draft-no-title")
+        assertThrows(CoinTitleRequiredException::class.java) {
+            runBlocking { repository.savePhotoAsCoin(" ", draft) }
+        }
+        assertTrue(dao.coins.isEmpty())
+    }
+
+    @Test
+    fun `duplicate titles are rejected without changing existing coins`() = runBlocking {
+        val dao = FakeCoinDao()
+        val repository = repository(dao, FakeCoinImageStorage())
+        val first = repository.addCoin("First", "content://photos/first")
+        val second = repository.addCoin("Second", "content://photos/second")
+
+        assertThrows(DuplicateCoinTitleException::class.java) {
+            runBlocking { repository.addCoin(" first ", "content://photos/duplicate") }
+        }
+        assertEquals(2, dao.coins.size)
+        assertEquals("First", repository.getCoin(first.coin.id)?.coin?.title)
+        assertEquals("Second", repository.getCoin(second.coin.id)?.coin?.title)
+
+        assertThrows(DuplicateCoinTitleException::class.java) {
+            runBlocking { repository.updateCoin(second.coin.id, "FIRST") }
+        }
+        assertEquals("Second", repository.getCoin(second.coin.id)?.coin?.title)
     }
 
     @Test
@@ -61,7 +93,7 @@ class RoomCoinRepositoryTest {
 
         assertThrows(CoinRepositoryException::class.java) {
             runBlocking {
-                repository.addCoin("Notes", "content://photos/broken")
+                repository.addCoin("Title", "content://photos/broken")
             }
         }
         assertEquals(1, storage.deletedFiles.size)
@@ -75,7 +107,7 @@ class RoomCoinRepositoryTest {
 
         assertThrows(CoinImageStorageException::class.java) {
             runBlocking {
-                repository.addCoin("Notes", "content://photos/invalid")
+                repository.addCoin("Title", "content://photos/invalid")
             }
         }
         assertTrue(dao.coins.isEmpty())
@@ -95,17 +127,17 @@ class RoomCoinRepositoryTest {
     }
 
     @Test
-    fun `editing notes preserves images and unrelated coins`() = runBlocking {
+    fun `editing title preserves images and unrelated coins`() = runBlocking {
         val dao = FakeCoinDao()
         val repository = repository(dao, FakeCoinImageStorage())
         val first = repository.addCoin("First", "content://photos/first")
         val second = repository.addCoin("Second", "content://photos/second")
 
-        val updated = repository.updateCoin(first.coin.id, "  Updated notes  ")
+        val updated = repository.updateCoin(first.coin.id, "  Updated title  ")
 
-        assertEquals("Updated notes", updated?.coin?.notes)
+        assertEquals("Updated title", updated?.coin?.title)
         assertEquals(first.images, updated?.images)
-        assertEquals("Second", repository.getCoin(second.coin.id)?.coin?.notes)
+        assertEquals("Second", repository.getCoin(second.coin.id)?.coin?.title)
     }
 
     @Test
@@ -119,7 +151,7 @@ class RoomCoinRepositoryTest {
         assertTrue(repository.deleteCoin(first.coin.id))
 
         assertNull(repository.getCoin(first.coin.id))
-        assertEquals("Second", repository.getCoin(second.coin.id)?.coin?.notes)
+        assertEquals("Second", repository.getCoin(second.coin.id)?.coin?.title)
         assertEquals(listOf(first.images.single().fileName), storage.deletedFiles)
         assertFalse(repository.deleteCoin(first.coin.id))
     }
@@ -166,7 +198,7 @@ class RoomCoinRepositoryTest {
         assertTrue(dao.coins.isEmpty())
         assertTrue(dao.images.isEmpty())
 
-        val saved = repository.savePhotoAsCoin("Notes", draft)
+        val saved = repository.savePhotoAsCoin("Title", draft)
 
         assertEquals(1, dao.coins.size)
         assertEquals(draft.fileName, saved.images.single().fileName)
@@ -192,7 +224,7 @@ class RoomCoinRepositoryTest {
 
         assertEquals(1, dao.coins.size)
         assertEquals(2, attached?.images?.size)
-        assertEquals("Existing", attached?.coin?.notes)
+        assertEquals("Existing", attached?.coin?.title)
         val newImage = requireNotNull(attached?.images?.first { it.fileName == draft.fileName })
         assertEquals(targetImage.id, newImage.visualGroupId)
         assertEquals(1, dao.matchEdges.size)
@@ -347,7 +379,7 @@ class RoomCoinRepositoryTest {
         val draft = repository.preparePhoto("content://photos/cancelled")
 
         assertThrows(CancellationException::class.java) {
-            runBlocking { repository.savePhotoAsCoin("Notes", draft) }
+            runBlocking { repository.savePhotoAsCoin("Title", draft) }
         }
 
         assertEquals(1, dao.images.size)
@@ -386,7 +418,7 @@ class RoomCoinRepositoryTest {
     fun `large page reads chunk coin ids for SQLite variable limits`() = runBlocking {
         val dao = FakeCoinDao()
         repeat(1_001) { index ->
-            val coinId = dao.insertCoin(CoinEntity(notes = "Coin $index", createdAt = index.toLong()))
+            val coinId = dao.insertCoin(CoinEntity(title = "Coin $index", createdAt = index.toLong()))
             dao.insertCoinImage(
                 CoinImageEntity(
                     coinId = coinId,
