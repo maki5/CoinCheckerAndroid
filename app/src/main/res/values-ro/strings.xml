@@ -13,7 +13,9 @@
     <string name="remove_photo">Elimină fotografia</string>
     <string name="selected_photo_description">Previzualizarea fotografiei selectate a monedei</string>
     <string name="photo_placeholder">Adaugă o fotografie pentru a începe</string>
-    <string name="notes_label">Note (opțional)</string>
+    <string name="title_label">Titlu</string>
+    <string name="error_title_required">Introdu un titlu înainte de salvare.</string>
+    <string name="error_duplicate_title">Există deja o monedă cu acest titlu. Alege un alt titlu.</string>
     <string name="save_coin">Salvează moneda</string>
     <string name="error_no_image">Adaugă o fotografie înainte de a salva moneda.</string>
     <string name="error_camera_permission_denied">Permisiunea camerei a fost refuzată. Poți alege totuși o fotografie din fișiere.</string>
@@ -33,8 +35,8 @@
     <string name="coin_detail_title">Detalii monedă</string>
     <string name="coin_identifier">Moneda #%1$d</string>
     <string name="coin_created">Adăugată %1$s</string>
-    <string name="save_notes">Salvează notele</string>
-    <string name="notes_saved">Notele au fost salvate.</string>
+    <string name="save_title">Salvează titlul</string>
+    <string name="title_saved">Titlul a fost salvat.</string>
     <string name="attached_photos">Fotografii atașate</string>
     <string name="no_attached_photos">Nicio fotografie nu este atașată acestei monede.</string>
     <string name="coin_detail_image_description">Fotografie atașată a monedei %1$d</string>
@@ -48,7 +50,7 @@
     <string name="cancel">Anulează</string>
     <string name="coin_not_found">Această monedă nu a putut fi găsită.</string>
     <string name="error_coin_load">Această monedă nu a putut fi încărcată. Încearcă din nou.</string>
-    <string name="error_save_notes">Notele nu au putut fi salvate. Încearcă din nou.</string>
+    <string name="error_save_title">Titlul nu a putut fi salvat. Încearcă din nou.</string>
     <string name="error_delete_coin">Moneda nu a putut fi ștearsă. Încearcă din nou.</string>
     <string name="matching_in_progress">Se compară această fotografie cu colecția…</string>
     <string name="matching_no_results">Nu au fost găsite asemănări.</string>
@@ -65,7 +67,7 @@
     <string name="confirm_attach">Confirmă atașarea</string>
     <string name="confirm_attach_title">Confirmă această potrivire?</string>
     <string name="non_exact_match_confirmation">Aceasta nu este o potrivire exactă. Atașează fotografia la Moneda #%1$d numai dacă arată aceeași monedă?</string>
-    <string name="no_notes">Fără note</string>
+    <string name="no_title">Fără titlu</string>
     <string name="search_coins">Caută monede</string>
     <string name="collection_view_all">Toate</string>
     <string name="collection_view_unique">Unice</string>

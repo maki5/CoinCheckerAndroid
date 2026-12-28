@@ -32,7 +32,7 @@ class CoinNavigationTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun collectionOpensDetailAndEditsNotes() {
+    fun collectionOpensDetailAndEditsTitle() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val source = File(context.cacheDir, "coin-navigation-source.jpg")
         val bitmap = Bitmap.createBitmap(80, 120, Bitmap.Config.ARGB_8888)
@@ -45,12 +45,12 @@ class CoinNavigationTest {
             database = CoinDatabase.getInstance(context),
             storage = AndroidCoinImageStorage(context),
         )
-        val originalNotes = "Collection coin ${System.currentTimeMillis()}"
-        val updatedNotes = "Updated collection coin"
+        val originalTitle = "Collection coin ${System.currentTimeMillis()}"
+        val updatedTitle = "Updated collection coin"
         var saved: CoinWithImages? = null
         try {
             saved = runBlocking {
-                repository.addCoin(originalNotes, source.toURI().toString())
+                repository.addCoin(originalTitle, source.toURI().toString())
             }
 
             composeRule.setContent {
@@ -58,20 +58,22 @@ class CoinNavigationTest {
                     CoinCheckerNavHost()
                 }
             }
-            composeRule.waitUntilAtLeastOneExists(hasText(originalNotes), 5_000)
+            composeRule.waitUntilAtLeastOneExists(hasText(originalTitle), 5_000)
             composeRule.onNodeWithText("Collection").assertIsDisplayed()
-            composeRule.onNodeWithText(originalNotes).performClick()
+            composeRule.onNodeWithText(originalTitle).performClick()
             composeRule.onNodeWithText("Coin details").assertIsDisplayed()
             composeRule.waitUntilAtLeastOneExists(hasText("Attached photos"), 5_000)
             composeRule.onNodeWithText("Attached photos").assertIsDisplayed()
-            composeRule.onNodeWithText(originalNotes).performTextReplacement(updatedNotes)
-            composeRule.onNodeWithText("Save notes").performClick()
-            composeRule.waitUntilAtLeastOneExists(hasText("Notes saved."), 5_000)
+            composeRule.onNodeWithText(originalTitle).performTextReplacement(updatedTitle)
+            composeRule.onNodeWithText("Save title").performClick()
+            composeRule.waitUntilAtLeastOneExists(hasText("Collection"), 5_000)
+            composeRule.onNodeWithText("Collection").assertIsDisplayed()
+            composeRule.onNodeWithText(updatedTitle).assertIsDisplayed()
 
             val savedCoin = requireNotNull(saved)
             assertEquals(
-                updatedNotes,
-                runBlocking { repository.getCoin(savedCoin.coin.id)?.coin?.notes },
+                updatedTitle,
+                runBlocking { repository.getCoin(savedCoin.coin.id)?.coin?.title },
             )
         } finally {
             saved?.let { coin ->

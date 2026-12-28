@@ -50,6 +50,7 @@ class AddCoinViewModelTest {
         assertNotNull(viewModel.uiState.value.photoDraft)
         assertTrue(repository.getCoins().isEmpty())
 
+        viewModel.updateTitle("First coin")
         viewModel.saveCoin()
         runCurrent()
 
@@ -67,7 +68,7 @@ class AddCoinViewModelTest {
         runCurrent()
 
         assertEquals(listOf(candidate), viewModel.uiState.value.matches)
-        assertEquals("German 2 EUR", viewModel.uiState.value.matches.single().coin.notes)
+        assertEquals("German 2 EUR", viewModel.uiState.value.matches.single().coin.title)
         assertEquals(2, viewModel.uiState.value.matches.single().photoCount)
         assertTrue(repository.getCoins().isEmpty())
     }
@@ -160,6 +161,7 @@ class AddCoinViewModelTest {
         assertTrue(viewModel.uiState.value.canSaveSeparately)
         assertEquals(1, repository.getCoin(existing.coin.id)?.images?.size)
 
+        viewModel.updateTitle("Separate coin")
         viewModel.saveCoin()
         runCurrent()
 
@@ -192,6 +194,7 @@ class AddCoinViewModelTest {
         val viewModel = AddCoinViewModel(repository, FakeMatchingService())
         viewModel.selectImage("content://photos/first")
         runCurrent()
+        viewModel.updateTitle("Pending coin")
         viewModel.saveCoin()
         runCurrent()
 
@@ -258,6 +261,7 @@ class AddCoinViewModelTest {
         viewModel.selectImage("content://photos/retry")
         runCurrent()
 
+        viewModel.updateTitle("Retry coin")
         viewModel.saveCoin()
         runCurrent()
 
@@ -289,12 +293,60 @@ class AddCoinViewModelTest {
         assertNotNull(viewModel.uiState.value.photoDraft)
     }
 
+    @Test
+    fun `blank title keeps the draft available and shows a required error`() = runTest {
+        val repository = InMemoryCoinRepository()
+        val viewModel = AddCoinViewModel(repository, FakeMatchingService())
+        viewModel.selectImage("content://photos/blank-title")
+        runCurrent()
+
+        viewModel.saveCoin()
+        runCurrent()
+
+        assertEquals(AddCoinError.TITLE_REQUIRED, viewModel.uiState.value.error)
+        assertFalse(viewModel.uiState.value.isSaved)
+        assertNotNull(viewModel.uiState.value.photoDraft)
+        assertTrue(repository.getCoins().isEmpty())
+
+        viewModel.updateTitle("Valid title")
+        viewModel.saveCoin()
+        runCurrent()
+
+        assertTrue(viewModel.uiState.value.isSaved)
+        assertEquals(1, repository.getCoins().size)
+    }
+
+    @Test
+    fun `duplicate title preserves the draft and existing collection entry`() = runTest {
+        val existing = existingCoin()
+        val repository = InMemoryCoinRepository(listOf(existing))
+        val viewModel = AddCoinViewModel(repository, FakeMatchingService())
+        viewModel.selectImage("content://photos/duplicate-title")
+        runCurrent()
+        viewModel.updateTitle(existing.coin.title)
+
+        viewModel.saveCoin()
+        runCurrent()
+
+        assertEquals(AddCoinError.DUPLICATE_TITLE, viewModel.uiState.value.error)
+        assertNotNull(viewModel.uiState.value.photoDraft)
+        assertEquals(1, repository.getCoins().size)
+        assertEquals(1, repository.getCoin(existing.coin.id)?.images?.size)
+
+        viewModel.updateTitle("Unique title")
+        viewModel.saveCoin()
+        runCurrent()
+
+        assertTrue(viewModel.uiState.value.isSaved)
+        assertEquals(2, repository.getCoins().size)
+    }
+
     private fun candidate(
         score: Float = 0.97f,
         coinId: Long = 7L,
         imageId: Long = 70L,
     ) = CoinMatchCandidate(
-        coin = Coin(id = coinId, notes = "German 2 EUR", createdAt = 1L),
+        coin = Coin(id = coinId, title = "German 2 EUR", createdAt = 1L),
         image = CoinImage(
             id = imageId,
             coinId = coinId,
@@ -310,7 +362,7 @@ class AddCoinViewModelTest {
     )
 
     private fun existingCoin() = CoinWithImages(
-        coin = Coin(id = 7L, notes = "Existing coin", createdAt = 1L),
+        coin = Coin(id = 7L, title = "Existing coin", createdAt = 1L),
         images = listOf(
             CoinImage(
                 id = 70L,

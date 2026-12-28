@@ -102,7 +102,7 @@ class AddCoinScreenTest {
     }
 
     private fun candidate(score: Float) = CoinMatchCandidate(
-        coin = Coin(id = 7L, notes = "German 2 EUR", createdAt = 1L),
+        coin = Coin(id = 7L, title = "German 2 EUR", createdAt = 1L),
         image = CoinImage(
             id = 70L,
             coinId = 7L,
@@ -120,7 +120,7 @@ class AddCoinScreenTest {
         var saveCount = 0
         var attachCount = 0
 
-        override suspend fun addCoin(notes: String, imageUri: String): CoinWithImages =
+        override suspend fun addCoin(title: String, imageUri: String): CoinWithImages =
             throw UnsupportedOperationException()
 
         override suspend fun preparePhoto(imageUri: String) = CoinPhotoDraft(
@@ -130,9 +130,9 @@ class AddCoinScreenTest {
             sourceUri = imageUri,
         )
 
-        override suspend fun savePhotoAsCoin(notes: String, draft: CoinPhotoDraft): CoinWithImages {
+        override suspend fun savePhotoAsCoin(title: String, draft: CoinPhotoDraft): CoinWithImages {
             saveCount += 1
-            return CoinWithImages(Coin(1L, notes, 1L), emptyList())
+            return CoinWithImages(Coin(1L, title, 1L), emptyList())
         }
 
         override suspend fun attachPhotoToCoin(
@@ -148,7 +148,7 @@ class AddCoinScreenTest {
 
         override suspend fun getCoins(): List<CoinWithImages> = emptyList()
         override suspend fun getCoin(coinId: Long): CoinWithImages? = null
-        override suspend fun updateCoin(coinId: Long, notes: String): CoinWithImages? = null
+        override suspend fun updateCoin(coinId: Long, title: String): CoinWithImages? = null
         override suspend fun deleteCoin(coinId: Long): Boolean = false
     }
 

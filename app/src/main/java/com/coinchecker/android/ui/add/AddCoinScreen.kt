@@ -226,10 +226,13 @@ fun AddCoinScreen(
 
             if (uiState.selectedImageUri != null && !uiState.isSaved) {
                 OutlinedTextField(
-                    value = uiState.notes,
-                    onValueChange = viewModel::updateNotes,
+                    value = uiState.title,
+                    onValueChange = viewModel::updateTitle,
                     enabled = !uiState.isSaving,
-                    label = { Text(text = stringResource(R.string.notes_label)) },
+                    label = { Text(text = stringResource(R.string.title_label)) },
+                    singleLine = true,
+                    isError = uiState.error == AddCoinError.TITLE_REQUIRED ||
+                        uiState.error == AddCoinError.DUPLICATE_TITLE,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -429,7 +432,7 @@ private fun MatchCandidateCard(
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        text = candidate.coin.notes.ifBlank { stringResource(R.string.no_notes) },
+                        text = candidate.coin.title.ifBlank { stringResource(R.string.no_title) },
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
@@ -466,4 +469,6 @@ private fun AddCoinError.messageResource(): Int = when (this) {
     AddCoinError.CAMERA_ERROR -> R.string.error_camera
     AddCoinError.IMAGE_SAVE_FAILED -> R.string.error_image_save
     AddCoinError.SAVE_FAILED -> R.string.error_save
+    AddCoinError.TITLE_REQUIRED -> R.string.error_title_required
+    AddCoinError.DUPLICATE_TITLE -> R.string.error_duplicate_title
 }

@@ -43,7 +43,7 @@ fun coinMatchesQuery(coinWithImages: CoinWithImages, query: String): Boolean {
     val coin = coinWithImages.coin
     return listOf(
         coin.id.toString(),
-        coin.notes,
+        coin.title,
     ).plus(coinWithImages.images.map { it.fileName }).any { value ->
         value.lowercase(Locale.ROOT).contains(needle)
     }

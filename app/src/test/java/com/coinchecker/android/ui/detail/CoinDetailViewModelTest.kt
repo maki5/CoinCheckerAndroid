@@ -33,18 +33,48 @@ class CoinDetailViewModelTest {
     }
 
     @Test
-    fun `loads a coin and saves edited notes`() = runTest {
+    fun `loads a coin and saves edited title`() = runTest {
         val repository = InMemoryCoinRepository(listOf(coin(1L, "Before")))
         val viewModel = CoinDetailViewModel(1L, repository)
 
-        assertEquals("Before", viewModel.uiState.value.notes)
-        viewModel.updateNotes("  After  ")
-        viewModel.saveNotes()
+        assertEquals("Before", viewModel.uiState.value.title)
+        viewModel.updateTitle("  After  ")
+        viewModel.saveTitle()
 
-        assertEquals("After", viewModel.uiState.value.coin?.coin?.notes)
-        assertEquals("After", repository.getCoin(1L)?.coin?.notes)
+        assertEquals("After", viewModel.uiState.value.coin?.coin?.title)
+        assertEquals("After", repository.getCoin(1L)?.coin?.title)
         assertTrue(viewModel.uiState.value.isSaved)
         assertFalse(viewModel.uiState.value.isSaving)
+    }
+
+    @Test
+    fun `blank title shows a required error and preserves the saved coin`() = runTest {
+        val repository = InMemoryCoinRepository(listOf(coin(1L, "Before")))
+        val viewModel = CoinDetailViewModel(1L, repository)
+        viewModel.updateTitle("  ")
+
+        viewModel.saveTitle()
+
+        assertEquals(CoinDetailError.TITLE_REQUIRED, viewModel.uiState.value.error)
+        assertFalse(viewModel.uiState.value.isSaved)
+        assertEquals("Before", repository.getCoin(1L)?.coin?.title)
+    }
+
+    @Test
+    fun `duplicate title shows a recoverable error without changing either coin`() = runTest {
+        val repository = InMemoryCoinRepository(
+            listOf(coin(1L, "Before"), coin(2L, "Other")),
+        )
+        val viewModel = CoinDetailViewModel(1L, repository)
+        viewModel.updateTitle("other")
+
+        viewModel.saveTitle()
+
+        assertEquals(CoinDetailError.DUPLICATE_TITLE, viewModel.uiState.value.error)
+        assertEquals("other", viewModel.uiState.value.title)
+        assertFalse(viewModel.uiState.value.isSaved)
+        assertEquals("Before", repository.getCoin(1L)?.coin?.title)
+        assertEquals("Other", repository.getCoin(2L)?.coin?.title)
     }
 
     @Test
@@ -58,7 +88,7 @@ class CoinDetailViewModelTest {
 
     @Test
     fun `deleting a coin marks it deleted`() = runTest {
-        val repository = InMemoryCoinRepository(listOf(coin(1L, "Notes")))
+        val repository = InMemoryCoinRepository(listOf(coin(1L, "Title")))
         val viewModel = CoinDetailViewModel(1L, repository)
 
         viewModel.deleteCoin()
@@ -69,23 +99,23 @@ class CoinDetailViewModelTest {
     }
 
     @Test
-    fun `failed notes save exposes an error without losing the original notes`() = runTest {
+    fun `failed title save exposes an error without losing the original title`() = runTest {
         val repository = InMemoryCoinRepository(listOf(coin(1L, "Before"))).apply {
             failOnUpdate = true
         }
         val viewModel = CoinDetailViewModel(1L, repository)
-        viewModel.updateNotes("Changed")
+        viewModel.updateTitle("Changed")
 
-        viewModel.saveNotes()
+        viewModel.saveTitle()
 
         assertEquals(CoinDetailError.SAVE_FAILED, viewModel.uiState.value.error)
         assertFalse(viewModel.uiState.value.isSaving)
-        assertEquals("Before", repository.getCoin(1L)?.coin?.notes)
+        assertEquals("Before", repository.getCoin(1L)?.coin?.title)
     }
 
     @Test
     fun `failed deletion exposes an error and preserves the coin`() = runTest {
-        val repository = InMemoryCoinRepository(listOf(coin(1L, "Notes"))).apply {
+        val repository = InMemoryCoinRepository(listOf(coin(1L, "Title"))).apply {
             failOnDelete = true
         }
         val viewModel = CoinDetailViewModel(1L, repository)
@@ -95,12 +125,12 @@ class CoinDetailViewModelTest {
         assertEquals(CoinDetailError.DELETE_FAILED, viewModel.uiState.value.error)
         assertFalse(viewModel.uiState.value.isDeleting)
         assertFalse(viewModel.uiState.value.isDeleted)
-        assertEquals("Notes", repository.getCoin(1L)?.coin?.notes)
+        assertEquals("Title", repository.getCoin(1L)?.coin?.title)
     }
 
     @Test
     fun `deleting one photo keeps the coin and refreshes the remaining photos`() = runTest {
-        val original = coin(1L, "Notes").let { value ->
+        val original = coin(1L, "Title").let { value ->
             value.copy(images = value.images + value.images.single().copy(id = 2L, fileName = "image_2.jpg"))
         }
         val repository = InMemoryCoinRepository(listOf(original))
@@ -117,7 +147,7 @@ class CoinDetailViewModelTest {
 
     @Test
     fun `deleting the last photo marks the coin deleted`() = runTest {
-        val repository = InMemoryCoinRepository(listOf(coin(1L, "Notes")))
+        val repository = InMemoryCoinRepository(listOf(coin(1L, "Title")))
         val viewModel = CoinDetailViewModel(1L, repository)
 
         viewModel.deleteImage(1L)
@@ -130,7 +160,7 @@ class CoinDetailViewModelTest {
 
     @Test
     fun `failed photo deletion preserves the current photos`() = runTest {
-        val repository = InMemoryCoinRepository(listOf(coin(1L, "Notes"))).apply {
+        val repository = InMemoryCoinRepository(listOf(coin(1L, "Title"))).apply {
             failOnDeleteImage = true
         }
         val viewModel = CoinDetailViewModel(1L, repository)
@@ -145,7 +175,7 @@ class CoinDetailViewModelTest {
 
     @Test
     fun `refresh failure after photo deletion reloads instead of reporting delete failure`() = runTest {
-        val original = coin(1L, "Notes").let { value ->
+        val original = coin(1L, "Title").let { value ->
             value.copy(images = value.images + value.images.single().copy(id = 2L, fileName = "image_2.jpg"))
         }
         val delegate = InMemoryCoinRepository(listOf(original))
@@ -175,10 +205,10 @@ class CoinDetailViewModelTest {
         }
     }
 
-    private fun coin(id: Long, notes: String): CoinWithImages = CoinWithImages(
+    private fun coin(id: Long, title: String): CoinWithImages = CoinWithImages(
         coin = Coin(
             id = id,
-            notes = notes,
+            title = title,
             createdAt = 1_000L,
         ),
         images = listOf(

@@ -36,7 +36,7 @@ class CoinPersistenceTest {
         try {
             val saved = runBlocking {
                 RoomCoinRepository(database, storage).addCoin(
-                    notes = "Weekend coin",
+                    title = "Weekend coin",
                     imageUri = source.toURI().toString(),
                 )
             }
@@ -48,7 +48,7 @@ class CoinPersistenceTest {
                 RoomCoinRepository(database, storage).getCoin(saved.coin.id)
             }
 
-            assertEquals(saved.coin.notes, restored?.coin?.notes)
+            assertEquals(saved.coin.title, restored?.coin?.title)
             assertEquals(saved.images.single().fileName, restored?.images?.single()?.fileName)
             assertTrue(savedImageFile.exists())
         } finally {

@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.coinchecker.android.data.local.CoinDatabase
 import com.coinchecker.android.data.local.CoinRepository
+import com.coinchecker.android.data.local.CoinTitleRequiredException
+import com.coinchecker.android.data.local.DuplicateCoinTitleException
 import com.coinchecker.android.data.local.RoomCoinRepository
 import com.coinchecker.android.data.matching.CoinMatchingServiceProvider
 import com.coinchecker.android.data.storage.AndroidCoinImageStorage
@@ -23,11 +25,13 @@ enum class CoinDetailError {
     SAVE_FAILED,
     DELETE_FAILED,
     DELETE_IMAGE_FAILED,
+    TITLE_REQUIRED,
+    DUPLICATE_TITLE,
 }
 
 data class CoinDetailUiState(
     val coin: CoinWithImages? = null,
-    val notes: String = "",
+    val title: String = "",
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
     val isDeleting: Boolean = false,
@@ -58,7 +62,7 @@ class CoinDetailViewModel(
                 _uiState.update {
                     it.copy(
                         coin = coin,
-                        notes = coin?.coin?.notes.orEmpty(),
+                        title = coin?.coin?.title.orEmpty(),
                         isLoading = false,
                         isSaved = false,
                         error = if (coin == null) CoinDetailError.NOT_FOUND else null,
@@ -70,7 +74,7 @@ class CoinDetailViewModel(
                 _uiState.update {
                     it.copy(
                         coin = null,
-                        notes = "",
+                        title = "",
                         isLoading = false,
                         error = CoinDetailError.LOAD_FAILED,
                     )
@@ -79,27 +83,31 @@ class CoinDetailViewModel(
         }
     }
 
-    fun updateNotes(value: String) {
+    fun updateTitle(value: String) {
         _uiState.update {
-            it.copy(notes = value, error = null, isSaved = false)
+            it.copy(title = value, error = null, isSaved = false)
         }
     }
 
-    fun saveNotes() {
+    fun saveTitle() {
         val snapshot = _uiState.value
         if (snapshot.isSaving || snapshot.isDeleting || snapshot.isDeletingImage || snapshot.coin == null) return
+        if (snapshot.title.isBlank()) {
+            _uiState.update { it.copy(error = CoinDetailError.TITLE_REQUIRED) }
+            return
+        }
 
         viewModelScope.launch {
             _uiState.update {
                 it.copy(isSaving = true, error = null, isSaved = false)
             }
             try {
-                val updated = repository.updateCoin(coinId, snapshot.notes)
+                val updated = repository.updateCoin(coinId, snapshot.title)
                 if (updated == null) {
                     _uiState.update {
                         it.copy(
                             coin = null,
-                            notes = "",
+                            title = "",
                             isSaving = false,
                             error = CoinDetailError.NOT_FOUND,
                         )
@@ -109,7 +117,7 @@ class CoinDetailViewModel(
                     _uiState.update {
                         it.copy(
                             coin = refreshed,
-                            notes = refreshed.coin.notes,
+                            title = refreshed.coin.title,
                             isSaving = false,
                             isSaved = true,
                         )
@@ -117,6 +125,14 @@ class CoinDetailViewModel(
                 }
             } catch (exception: CancellationException) {
                 throw exception
+            } catch (_: CoinTitleRequiredException) {
+                _uiState.update {
+                    it.copy(isSaving = false, error = CoinDetailError.TITLE_REQUIRED)
+                }
+            } catch (_: DuplicateCoinTitleException) {
+                _uiState.update {
+                    it.copy(isSaving = false, error = CoinDetailError.DUPLICATE_TITLE)
+                }
             } catch (_: Exception) {
                 _uiState.update {
                     it.copy(isSaving = false, error = CoinDetailError.SAVE_FAILED)
@@ -138,7 +154,7 @@ class CoinDetailViewModel(
                 _uiState.update {
                     it.copy(
                         coin = if (deleted) it.coin else null,
-                        notes = if (deleted) it.notes else "",
+                        title = if (deleted) it.title else "",
                         isDeleting = false,
                         isDeleted = deleted,
                         error = if (deleted) null else CoinDetailError.NOT_FOUND,
@@ -187,7 +203,7 @@ class CoinDetailViewModel(
                 _uiState.update {
                     it.copy(
                         coin = if (coinDeleted) it.coin else refreshed,
-                        notes = it.notes,
+                        title = it.title,
                         isDeletingImage = false,
                         isSaved = false,
                         isDeleted = coinDeleted,

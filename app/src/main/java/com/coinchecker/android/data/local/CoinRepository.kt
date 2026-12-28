@@ -19,7 +19,7 @@ interface DuplicateCandidateProvider {
 
 interface CoinRepository {
     suspend fun addCoin(
-        notes: String,
+        title: String,
         imageUri: String,
     ): CoinWithImages
 
@@ -28,7 +28,7 @@ interface CoinRepository {
         throw UnsupportedOperationException("Photo drafts are not implemented")
 
     /** Commits a draft as a new coin after the user explicitly chooses to save it. */
-    suspend fun savePhotoAsCoin(notes: String, draft: CoinPhotoDraft): CoinWithImages =
+    suspend fun savePhotoAsCoin(title: String, draft: CoinPhotoDraft): CoinWithImages =
         throw UnsupportedOperationException("Photo drafts are not implemented")
 
     /** Attaches a draft to an existing coin using an explicitly confirmed match. */
@@ -68,7 +68,7 @@ interface CoinRepository {
     suspend fun getDuplicateCandidates(): List<CoinDuplicateCandidate> =
         findDuplicateCandidates(getCoins())
 
-    suspend fun updateCoin(coinId: Long, notes: String): CoinWithImages?
+    suspend fun updateCoin(coinId: Long, title: String): CoinWithImages?
 
     suspend fun deleteCoin(coinId: Long): Boolean
 
@@ -77,10 +77,15 @@ interface CoinRepository {
         throw UnsupportedOperationException("Photo deletion is not implemented")
 }
 
-class CoinRepositoryException(
+open class CoinRepositoryException(
     message: String,
     cause: Throwable? = null,
 ) : Exception(message, cause)
+
+class CoinTitleRequiredException : CoinRepositoryException("Coin title is required")
+
+class DuplicateCoinTitleException(title: String) :
+    CoinRepositoryException("A coin with this title already exists: $title")
 
 interface CoinTransactionRunner {
     suspend fun <T> run(block: suspend () -> T): T
@@ -116,14 +121,15 @@ class RoomCoinRepository(
     )
 
     override suspend fun addCoin(
-        notes: String,
+        title: String,
         imageUri: String,
     ): CoinWithImages {
+        val validatedTitle = validateTitle(title)
         val draft = preparePhoto(imageUri)
         try {
             // The legacy entry point retains its background indexing behavior. Draft-based
             // review saves do not index automatically because grouping requires a decision.
-            return insertCoin(notes, draft, notifyIndexer = true)
+            return insertCoin(validatedTitle, draft, notifyIndexer = true)
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
@@ -143,8 +149,8 @@ class RoomCoinRepository(
         )
     }
 
-    override suspend fun savePhotoAsCoin(notes: String, draft: CoinPhotoDraft): CoinWithImages =
-        insertCoin(notes, draft, notifyIndexer = false)
+    override suspend fun savePhotoAsCoin(title: String, draft: CoinPhotoDraft): CoinWithImages =
+        insertCoin(validateTitle(title), draft, notifyIndexer = false)
 
     override suspend fun attachPhotoToCoin(
         draft: CoinPhotoDraft,
@@ -323,18 +329,20 @@ class RoomCoinRepository(
         )
     }
 
-    override suspend fun updateCoin(coinId: Long, notes: String): CoinWithImages? {
-        val validatedNotes = notes.trim()
+    override suspend fun updateCoin(coinId: Long, title: String): CoinWithImages? {
+        val validatedTitle = validateTitle(title)
         return try {
             transactionRunner.run {
                 val coin = dao.findCoinById(coinId) ?: return@run null
-                dao.updateCoin(coin.copy(notes = validatedNotes))
+                ensureTitleAvailable(validatedTitle, excludingCoinId = coinId)
+                dao.updateCoin(coin.copy(title = validatedTitle))
                 toCoinWithImages(coinId)
             }
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
             if (exception is CoinRepositoryException) throw exception
+            if (exception.isDuplicateTitleConstraint()) throw DuplicateCoinTitleException(validatedTitle)
             throw CoinRepositoryException("Could not update coin", exception)
         }
     }
@@ -390,18 +398,19 @@ class RoomCoinRepository(
     }
 
     private suspend fun insertCoin(
-        notes: String,
+        title: String,
         draft: CoinPhotoDraft,
         notifyIndexer: Boolean,
     ): CoinWithImages {
-        val validatedNotes = notes.trim()
+        val validatedTitle = validateTitle(title)
         var savedImageId: Long? = null
         var transactionCompleted = false
         try {
             val result = transactionRunner.run {
+                ensureTitleAvailable(validatedTitle)
                 val coinId = dao.insertCoin(
                     CoinEntity(
-                        notes = validatedNotes,
+                        title = validatedTitle,
                         createdAt = clock(),
                     ),
                 )
@@ -436,8 +445,28 @@ class RoomCoinRepository(
             throw exception
         } catch (exception: Exception) {
             if (exception is CoinRepositoryException) throw exception
+            if (exception.isDuplicateTitleConstraint()) throw DuplicateCoinTitleException(validatedTitle)
             throw CoinRepositoryException("Could not save coin and image metadata", exception)
         }
+    }
+
+    private fun validateTitle(title: String): String {
+        val validatedTitle = title.trim()
+        if (validatedTitle.isEmpty()) throw CoinTitleRequiredException()
+        return validatedTitle
+    }
+
+    private suspend fun ensureTitleAvailable(title: String, excludingCoinId: Long? = null) {
+        val duplicate = dao.findCoins().any { coin ->
+            coin.id != excludingCoinId && coin.title.equals(title, ignoreCase = true)
+        }
+        if (duplicate) throw DuplicateCoinTitleException(title)
+    }
+
+    private fun Throwable.isDuplicateTitleConstraint(): Boolean {
+        val constraintMessage = message.orEmpty()
+        return constraintMessage.contains("UNIQUE", ignoreCase = true) &&
+            constraintMessage.contains("title", ignoreCase = true)
     }
 
     private suspend fun toCoinWithImages(coinId: Long): CoinWithImages? {

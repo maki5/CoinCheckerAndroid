@@ -201,6 +201,11 @@ fun CoinCheckerNavHost(
                         viewModel = detailViewModel,
                         onBack = { navController.popBackStack() },
                         onDeleted = { navController.popBackStack() },
+                        onSaved = {
+                            if (!navController.popBackStack(Routes.MAIN, inclusive = false)) {
+                                navController.navigate(Routes.MAIN) { launchSingleTop = true }
+                            }
+                        },
                     )
                 }
             }

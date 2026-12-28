@@ -2,6 +2,8 @@ package com.coinchecker.android.data
 
 import com.coinchecker.android.data.local.CoinRepository
 import com.coinchecker.android.data.local.CoinRepositoryException
+import com.coinchecker.android.data.local.CoinTitleRequiredException
+import com.coinchecker.android.data.local.DuplicateCoinTitleException
 import com.coinchecker.android.domain.ConfirmedVisualMatch
 import com.coinchecker.android.domain.Coin
 import com.coinchecker.android.domain.CoinImage
@@ -30,10 +32,11 @@ class InMemoryCoinRepository(
     var failOnAttach = false
     var beforeSaveDraft: (suspend () -> Unit)? = null
 
-    override suspend fun addCoin(notes: String, imageUri: String): CoinWithImages {
+    override suspend fun addCoin(title: String, imageUri: String): CoinWithImages {
+        val validatedTitle = validateTitle(title)
         val draft = preparePhoto(imageUri)
         try {
-            return savePhotoAsCoin(notes, draft)
+            return savePhotoAsCoin(validatedTitle, draft)
         } catch (exception: Exception) {
             discardPhoto(draft)
             throw exception
@@ -50,14 +53,16 @@ class InMemoryCoinRepository(
         ).also { drafts[it.fileName] = it }
     }
 
-    override suspend fun savePhotoAsCoin(notes: String, draft: CoinPhotoDraft): CoinWithImages {
+    override suspend fun savePhotoAsCoin(title: String, draft: CoinPhotoDraft): CoinWithImages {
+        val validatedTitle = validateTitle(title)
+        ensureTitleAvailable(validatedTitle)
         beforeSaveDraft?.invoke()
         if (failOnSaveDraft) throw CoinRepositoryException("save draft failed")
         val coinId = nextCoinId++
         val imageId = nextImageId++
         val createdAt = System.currentTimeMillis()
         val result = CoinWithImages(
-            coin = Coin(coinId, notes.trim(), createdAt),
+            coin = Coin(coinId, validatedTitle, createdAt),
             images = listOf(
                 CoinImage(
                     id = imageId,
@@ -129,12 +134,14 @@ class InMemoryCoinRepository(
         return coins.firstOrNull { it.coin.id == coinId }
     }
 
-    override suspend fun updateCoin(coinId: Long, notes: String): CoinWithImages? {
+    override suspend fun updateCoin(coinId: Long, title: String): CoinWithImages? {
+        val validatedTitle = validateTitle(title)
         if (failOnUpdate) throw CoinRepositoryException("update failed")
         val index = coins.indexOfFirst { it.coin.id == coinId }
         if (index < 0) return null
+        ensureTitleAvailable(validatedTitle, excludingCoinId = coinId)
         val updated = coins[index].copy(
-            coin = coins[index].coin.copy(notes = notes.trim()),
+            coin = coins[index].coin.copy(title = validatedTitle),
         )
         coins[index] = updated
         return updated
@@ -160,5 +167,18 @@ class InMemoryCoinRepository(
             coins[coinIndex] = coin.copy(images = remainingImages)
         }
         return true
+    }
+
+    private fun validateTitle(title: String): String {
+        val validatedTitle = title.trim()
+        if (validatedTitle.isEmpty()) throw CoinTitleRequiredException()
+        return validatedTitle
+    }
+
+    private fun ensureTitleAvailable(title: String, excludingCoinId: Long? = null) {
+        val duplicate = coins.any { coin ->
+            coin.coin.id != excludingCoinId && coin.coin.title.equals(title, ignoreCase = true)
+        }
+        if (duplicate) throw DuplicateCoinTitleException(title)
     }
 }

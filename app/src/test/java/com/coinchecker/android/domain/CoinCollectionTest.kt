@@ -7,10 +7,10 @@ import org.junit.Test
 
 class CoinCollectionTest {
     @Test
-    fun `query matches notes and photo file names without other metadata`() {
+    fun `query matches title and photo file names without other metadata`() {
         val coin = coinWithImages(
             id = 1,
-            notes = "Weekend coin",
+            title = "Weekend coin",
             imageIds = listOf(11),
         )
 
@@ -117,11 +117,11 @@ class CoinCollectionTest {
 
     private fun coinWithImages(
         id: Long,
-        notes: String = "Coin $id",
+        title: String = "Coin $id",
         imageIds: List<Long>,
         groupId: Long? = null,
     ) = CoinWithImages(
-        coin = Coin(id = id, notes = notes, createdAt = id),
+        coin = Coin(id = id, title = title, createdAt = id),
         images = imageIds.map { imageId ->
             CoinImage(
                 id = imageId,

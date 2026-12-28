@@ -2,7 +2,7 @@ package com.coinchecker.android.domain
 
 data class Coin(
     val id: Long,
-    val notes: String,
+    val title: String,
     val createdAt: Long,
 )
 
