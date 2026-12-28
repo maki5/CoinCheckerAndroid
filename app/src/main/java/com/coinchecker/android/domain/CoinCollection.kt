@@ -175,6 +175,97 @@ fun findVisualGroups(
         .sortedBy { group -> group.images.minOf { it.id } }
 }
 
+data class CoinCollectionSummary(
+    val totalCoinCount: Int,
+    val uniqueTokenCount: Int,
+)
+
+data class CoinIdentityImage(
+    val id: Long,
+    val coinId: Long,
+    val visualGroupId: Long? = null,
+)
+
+data class CoinIdentityLink(
+    val sourceCoinId: Long,
+    val targetCoinId: Long,
+)
+
+/** Counts connected coin identities using only IDs, visual groups, and stored match edges. */
+fun summarizeCoinIdentityGraph(
+    coinIds: List<Long>,
+    images: List<CoinIdentityImage>,
+    matchEdges: List<CoinIdentityLink> = emptyList(),
+): CoinCollectionSummary {
+    val knownCoinIds = coinIds.toSet()
+    val knownImages = images.filter { it.coinId in knownCoinIds }
+    val links = mutableListOf<CoinIdentityLink>()
+    knownImages.groupBy { it.visualGroupId ?: it.id }.values.forEach { members ->
+        val owners = members.map { it.coinId }.distinct()
+        owners.drop(1).forEach { coinId ->
+            links += CoinIdentityLink(owners.first(), coinId)
+        }
+    }
+    matchEdges.forEach { edge ->
+        if (edge.sourceCoinId in knownCoinIds && edge.targetCoinId in knownCoinIds) {
+            links += edge
+        }
+    }
+
+    val parent = knownCoinIds.associateWith { it }.toMutableMap()
+
+    fun find(coinId: Long): Long {
+        var root = coinId
+        while (parent.getValue(root) != root) root = parent.getValue(root)
+        var current = coinId
+        while (parent.getValue(current) != current) {
+            val next = parent.getValue(current)
+            parent[current] = root
+            current = next
+        }
+        return root
+    }
+
+    fun union(firstId: Long, secondId: Long) {
+        val firstRoot = find(firstId)
+        val secondRoot = find(secondId)
+        if (firstRoot != secondRoot) parent[secondRoot] = firstRoot
+    }
+
+    links.forEach { union(it.sourceCoinId, it.targetCoinId) }
+    return CoinCollectionSummary(
+        totalCoinCount = coinIds.size,
+        uniqueTokenCount = knownCoinIds.map { find(it) }.toSet().size,
+    )
+}
+
+/** Applies the existing visual-group and stored-match rules to complete coin entries. */
+fun summarizeCoinCollection(
+    coins: List<CoinWithImages>,
+    duplicateCandidates: List<CoinDuplicateCandidate> = emptyList(),
+): CoinCollectionSummary {
+    val images = coins.flatMap { coin ->
+        coin.images.map { image ->
+            CoinIdentityImage(
+                id = image.id,
+                coinId = coin.coin.id,
+                visualGroupId = image.visualGroupId,
+            )
+        }
+    }
+    val coinByImageId = images.associate { it.id to it.coinId }
+    val matchEdges = duplicateCandidates.mapNotNull { candidate ->
+        val sourceCoinId = coinByImageId[candidate.sourceImage.id] ?: return@mapNotNull null
+        val targetCoinId = coinByImageId[candidate.targetImage.id] ?: return@mapNotNull null
+        CoinIdentityLink(sourceCoinId, targetCoinId)
+    }
+    return summarizeCoinIdentityGraph(
+        coinIds = coins.map { it.coin.id },
+        images = images,
+        matchEdges = matchEdges,
+    )
+}
+
 fun groupedCoins(
     coins: List<CoinWithImages>,
     duplicateCandidates: List<CoinDuplicateCandidate> = emptyList(),

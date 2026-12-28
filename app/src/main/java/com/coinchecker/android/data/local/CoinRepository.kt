@@ -3,11 +3,16 @@ package com.coinchecker.android.data.local
 import androidx.room.withTransaction
 import com.coinchecker.android.data.storage.CoinImageStorage
 import com.coinchecker.android.domain.ConfirmedVisualMatch
+import com.coinchecker.android.domain.CoinCollectionSummary
 import com.coinchecker.android.domain.CoinDuplicateCandidate
+import com.coinchecker.android.domain.CoinIdentityImage
+import com.coinchecker.android.domain.CoinIdentityLink
 import com.coinchecker.android.domain.CoinPhotoDraft
 import com.coinchecker.android.domain.CoinWithImages
 import com.coinchecker.android.domain.findDuplicateCandidates
 import com.coinchecker.android.domain.findVisualGroups
+import com.coinchecker.android.domain.summarizeCoinCollection
+import com.coinchecker.android.domain.summarizeCoinIdentityGraph
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -45,6 +50,10 @@ interface CoinRepository {
     suspend fun discardTemporaryPhoto(imageUri: String) {}
 
     suspend fun getCoins(): List<CoinWithImages>
+
+    /** Calculates collection-wide counts without changing the paged collection API. */
+    suspend fun getCollectionSummary(): CoinCollectionSummary =
+        summarizeCoinCollection(getCoins(), getDuplicateCandidates())
 
     suspend fun getCoinsPage(limit: Int, offset: Int): List<CoinWithImages> {
         require(limit > 0) { "Page size must be positive" }
@@ -287,7 +296,35 @@ class RoomCoinRepository(
                 throw CoinRepositoryException("Could not evaluate duplicate candidates", exception)
             }
         }
-        val coins = getCoins()
+        return getStoredDuplicateCandidates(getCoins())
+    }
+
+    /** Uses lightweight persisted IDs so summary refreshes do not load or match every photo. */
+    override suspend fun getCollectionSummary(): CoinCollectionSummary = try {
+        transactionRunner.run {
+            val coinIds = dao.findCoinIds()
+            val images = dao.findImageGroupMembers().map { member ->
+                CoinIdentityImage(
+                    id = member.id,
+                    coinId = member.coinId,
+                    visualGroupId = member.visualGroupId,
+                )
+            }
+            val matchEdges = dao.findMatchEdgeCoinIds().map { edge ->
+                CoinIdentityLink(edge.sourceCoinId, edge.targetCoinId)
+            }
+            summarizeCoinIdentityGraph(coinIds, images, matchEdges)
+        }
+    } catch (exception: CancellationException) {
+        throw exception
+    } catch (exception: Exception) {
+        if (exception is CoinRepositoryException) throw exception
+        throw CoinRepositoryException("Could not read collection summary", exception)
+    }
+
+    private suspend fun getStoredDuplicateCandidates(
+        coins: List<CoinWithImages>,
+    ): List<CoinDuplicateCandidate> {
         val coinsById = coins.associateBy { it.coin.id }
         val imagesById = coins.flatMap { it.images }.associateBy { it.id }
         val candidates = linkedMapOf<String, CoinDuplicateCandidate>()

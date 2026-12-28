@@ -115,6 +115,87 @@ class CoinCollectionTest {
         assertEquals(setOf(1L, 2L), unique.map { it.coin.id }.toSet())
     }
 
+    @Test
+    fun `summary counts saved entries and unique identities independently`() {
+        val first = coinWithImages(id = 1, imageIds = listOf(11), groupId = 100)
+        val duplicate = coinWithImages(id = 2, imageIds = listOf(21), groupId = 100)
+        val other = coinWithImages(id = 3, imageIds = listOf(31))
+
+        val summary = summarizeCoinCollection(listOf(first, duplicate, other))
+
+        assertEquals(3, summary.totalCoinCount)
+        assertEquals(2, summary.uniqueTokenCount)
+    }
+
+    @Test
+    fun `summary counts multiple photos within one entry as one identity`() {
+        val entry = coinWithImages(id = 1, imageIds = listOf(11, 12))
+
+        val summary = summarizeCoinCollection(listOf(entry))
+
+        assertEquals(1, summary.totalCoinCount)
+        assertEquals(1, summary.uniqueTokenCount)
+    }
+
+    @Test
+    fun `summary applies stored match edges to unique identity count`() {
+        val first = coinWithImages(id = 1, imageIds = listOf(11))
+        val second = coinWithImages(id = 2, imageIds = listOf(21))
+        val candidate = CoinDuplicateCandidate(
+            sourceCoin = first,
+            sourceImage = first.images.single(),
+            targetCoin = second,
+            targetImage = second.images.single(),
+            score = 0.75f,
+            method = "ORB_RANSAC",
+        )
+
+        val summary = summarizeCoinCollection(listOf(first, second), listOf(candidate))
+
+        assertEquals(2, summary.totalCoinCount)
+        assertEquals(1, summary.uniqueTokenCount)
+    }
+
+    @Test
+    fun `identity graph includes representatives whose visual group id is null`() {
+        val summary = summarizeCoinIdentityGraph(
+            coinIds = listOf(1, 2, 3),
+            images = listOf(
+                CoinIdentityImage(id = 100, coinId = 1),
+                CoinIdentityImage(id = 101, coinId = 2, visualGroupId = 100),
+                CoinIdentityImage(id = 102, coinId = 3, visualGroupId = 200),
+            ),
+        )
+
+        assertEquals(3, summary.totalCoinCount)
+        assertEquals(2, summary.uniqueTokenCount)
+    }
+
+    @Test
+    fun `identity graph follows transitive visual groups and stored edges`() {
+        val summary = summarizeCoinIdentityGraph(
+            coinIds = listOf(1, 2, 3, 4),
+            images = listOf(
+                CoinIdentityImage(id = 11, coinId = 1, visualGroupId = 100),
+                CoinIdentityImage(id = 21, coinId = 2, visualGroupId = 100),
+                CoinIdentityImage(id = 31, coinId = 3, visualGroupId = 200),
+                CoinIdentityImage(id = 41, coinId = 4),
+            ),
+            matchEdges = listOf(CoinIdentityLink(sourceCoinId = 2, targetCoinId = 3)),
+        )
+
+        assertEquals(4, summary.totalCoinCount)
+        assertEquals(2, summary.uniqueTokenCount)
+    }
+
+    @Test
+    fun `summary returns zero counts for an empty collection`() {
+        val summary = summarizeCoinCollection(emptyList())
+
+        assertEquals(0, summary.totalCoinCount)
+        assertEquals(0, summary.uniqueTokenCount)
+    }
+
     private fun coinWithImages(
         id: Long,
         title: String = "Coin $id",

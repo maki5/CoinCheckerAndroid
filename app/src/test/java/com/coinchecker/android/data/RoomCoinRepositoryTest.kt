@@ -3,10 +3,13 @@ package com.coinchecker.android.data
 import com.coinchecker.android.data.local.CoinDao
 import com.coinchecker.android.data.local.CoinEntity
 import com.coinchecker.android.data.local.CoinImageEntity
+import com.coinchecker.android.data.local.CoinImageGroupMember
+import com.coinchecker.android.data.local.CoinMatchEdgeCoinIds
 import com.coinchecker.android.data.local.CoinImageIndexer
 import com.coinchecker.android.data.local.CoinRepositoryException
 import com.coinchecker.android.data.local.CoinTitleRequiredException
 import com.coinchecker.android.data.local.DuplicateCoinTitleException
+import com.coinchecker.android.data.local.DuplicateCandidateProvider
 import com.coinchecker.android.data.local.CoinTransactionRunner
 import com.coinchecker.android.data.local.ImageFeatureEntity
 import com.coinchecker.android.data.local.RoomCoinRepository
@@ -16,6 +19,7 @@ import com.coinchecker.android.data.storage.CoinImageStorage
 import com.coinchecker.android.data.storage.CoinImageStorageException
 import com.coinchecker.android.data.storage.StoredCoinImage
 import com.coinchecker.android.domain.ConfirmedVisualMatch
+import com.coinchecker.android.domain.CoinDuplicateCandidate
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -459,11 +463,44 @@ class RoomCoinRepositoryTest {
         assertEquals(second.images.single().id, candidate.targetImage.id)
     }
 
+    @Test
+    fun `collection summary uses stored edges without fresh matching`() = runBlocking {
+        val dao = FakeCoinDao()
+        val storage = FakeCoinImageStorage()
+        val provider = object : DuplicateCandidateProvider {
+            override suspend fun getDuplicateCandidates(): List<CoinDuplicateCandidate> {
+                throw AssertionError("Fresh matching must not run for a summary")
+            }
+        }
+        val repository = repository(
+            dao = dao,
+            storage = storage,
+            visualMatchDao = FakeVisualMatchDao(dao),
+            duplicateCandidateProvider = provider,
+        )
+        val first = repository.addCoin("First", "content://photos/first")
+        val second = repository.addCoin("Second", "content://photos/second")
+        dao.matchEdges += VisualMatchEdgeEntity(
+            sourceImageId = first.images.single().id,
+            targetImageId = second.images.single().id,
+            score = 0.8f,
+            method = "ORB_RANSAC",
+            createdAt = 1_000L,
+        )
+
+        dao.failOnFullCollectionRead = true
+        val summary = repository.getCollectionSummary()
+
+        assertEquals(2, summary.totalCoinCount)
+        assertEquals(1, summary.uniqueTokenCount)
+    }
+
     private fun repository(
         dao: CoinDao,
         storage: CoinImageStorage,
         imageIndexer: CoinImageIndexer? = null,
         visualMatchDao: VisualMatchDao? = null,
+        duplicateCandidateProvider: DuplicateCandidateProvider? = null,
     ) = RoomCoinRepository(
         dao = dao,
         storage = storage,
@@ -471,6 +508,7 @@ class RoomCoinRepositoryTest {
         clock = { 1_000L },
         imageIndexer = imageIndexer,
         visualMatchDao = visualMatchDao,
+        duplicateCandidateProvider = duplicateCandidateProvider,
     )
 
     private class DirectTransactionRunner : CoinTransactionRunner {
@@ -489,6 +527,7 @@ class RoomCoinRepositoryTest {
         val images = mutableMapOf<Long, CoinImageEntity>()
         val matchEdges = mutableListOf<VisualMatchEdgeEntity>()
         var failOnImageInsert = false
+        var failOnFullCollectionRead = false
         var maxImageQueryBatchSize = 0
         private var nextCoinId = 1L
         private var nextImageId = 1L
@@ -536,9 +575,24 @@ class RoomCoinRepositoryTest {
 
         override suspend fun findCoinById(coinId: Long): CoinEntity? = coins[coinId]
 
-        override suspend fun findCoins(): List<CoinEntity> = coins.values.sortedWith(
-            compareByDescending<CoinEntity> { it.createdAt }.thenByDescending { it.id },
-        )
+        override suspend fun findCoins(): List<CoinEntity> {
+            if (failOnFullCollectionRead) throw AssertionError("Full coin read is not allowed")
+            return coins.values.sortedWith(
+                compareByDescending<CoinEntity> { it.createdAt }.thenByDescending { it.id },
+            )
+        }
+
+        override suspend fun findCoinIds(): List<Long> = coins.keys.sorted()
+
+        override suspend fun findImageGroupMembers(): List<CoinImageGroupMember> =
+            images.values.map { CoinImageGroupMember(it.id, it.coinId, it.visualGroupId) }
+
+        override suspend fun findMatchEdgeCoinIds(): List<CoinMatchEdgeCoinIds> =
+            matchEdges.mapNotNull { edge ->
+                val source = images[edge.sourceImageId] ?: return@mapNotNull null
+                val target = images[edge.targetImageId] ?: return@mapNotNull null
+                CoinMatchEdgeCoinIds(source.coinId, target.coinId)
+            }
 
         override suspend fun findCoinsPage(limit: Int, offset: Int): List<CoinEntity> =
             findCoins().drop(offset).take(limit)
@@ -547,10 +601,12 @@ class RoomCoinRepositoryTest {
             images.values.filter { it.coinId == coinId }
                 .sortedWith(compareBy<CoinImageEntity> { it.createdAt }.thenBy { it.id })
 
-        override suspend fun findAllImages(): List<CoinImageEntity> =
-            images.values.sortedWith(
+        override suspend fun findAllImages(): List<CoinImageEntity> {
+            if (failOnFullCollectionRead) throw AssertionError("Full image read is not allowed")
+            return images.values.sortedWith(
                 compareBy<CoinImageEntity> { it.coinId }.thenBy { it.createdAt }.thenBy { it.id },
             )
+        }
 
         override suspend fun findImagesForCoins(coinIds: List<Long>): List<CoinImageEntity> {
             maxImageQueryBatchSize = maxOf(maxImageQueryBatchSize, coinIds.size)

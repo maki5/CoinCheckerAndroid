@@ -83,6 +83,8 @@ fun MainScreen(
     ) {
         CollectionHeader(
             isRefreshing = uiState.isRefreshing,
+            totalCoinCount = uiState.totalCoinCount,
+            uniqueTokenCount = uiState.uniqueTokenCount,
         )
         CollectionFilters(
             selected = uiState.viewMode,
@@ -171,18 +173,44 @@ private fun rememberCoinStorage(): AndroidCoinImageStorage {
 @Composable
 private fun CollectionHeader(
     isRefreshing: Boolean,
+    totalCoinCount: Int?,
+    uniqueTokenCount: Int?,
 ) {
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        if (isRefreshing) {
-            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineMedium,
+            )
+            if (isRefreshing) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+            }
+        }
+        if (totalCoinCount != null && uniqueTokenCount != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.collection_total_coins, totalCoinCount),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.collection_unique_tokens, uniqueTokenCount),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

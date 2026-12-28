@@ -72,6 +72,8 @@
     <string name="collection_view_all">Toate</string>
     <string name="collection_view_unique">Unice</string>
     <string name="collection_view_similar">Asemănătoare / duplicate</string>
+    <string name="collection_total_coins">Total monede: %1$d</string>
+    <string name="collection_unique_tokens">Tokenuri unice: %1$d</string>
     <string name="unique_empty_message">Încă nu există monede negrupate. Monedele grupate sunt afișate în Asemănătoare / duplicate.</string>
     <string name="similar_empty_message">Încă nu există fotografii grupate sau asemănătoare.</string>
     <string name="similar_candidates_description">Fotografiile grupate și asemănătoare sunt afișate doar pentru revizuire. Nimic nu este îmbinat automat.</string>

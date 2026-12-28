@@ -29,6 +29,9 @@ data class MainUiState(
     val coins: List<CoinWithImages> = emptyList(),
     // The complete snapshot powers photo grouping, search, and stored #8 candidates.
     val allCoins: List<CoinWithImages> = emptyList(),
+    // Summary counts cover the whole collection, not just the paged ALL grid.
+    val totalCoinCount: Int? = null,
+    val uniqueTokenCount: Int? = null,
     val duplicateCandidates: List<CoinDuplicateCandidate> = emptyList(),
     val viewMode: CollectionViewMode = CollectionViewMode.ALL,
     val searchQuery: String = "",
@@ -136,19 +139,27 @@ class MainViewModel(
             try {
                 // Fetch one extra row to distinguish a full page from the end of the collection.
                 val page = coinRepository.getCoinsPage(requestedCount + 1, offset = 0)
-                // Grouped views and search need a complete snapshot; the plain ALL view keeps
-                // its original paginated loading behavior.
-                val allCoins = if (needsSnapshot) coinRepository.getCoins() else emptyList()
+                val allCoins = if (needsSnapshot) coinRepository.getCoins() else null
                 val duplicates = if (needsSnapshot) {
                     coinRepository.getDuplicateCandidates()
                 } else {
-                    emptyList()
+                    null
+                }
+                // A summary failure must not prevent the paged collection from loading.
+                val summary = try {
+                    coinRepository.getCollectionSummary()
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (_: Exception) {
+                    null
                 }
                 _uiState.update {
                     it.copy(
                         coins = page.take(requestedCount),
-                        allCoins = allCoins,
-                        duplicateCandidates = duplicates,
+                        allCoins = allCoins.orEmpty(),
+                        duplicateCandidates = duplicates.orEmpty(),
+                        totalCoinCount = summary?.totalCoinCount,
+                        uniqueTokenCount = summary?.uniqueTokenCount,
                         isLoading = false,
                         isRefreshing = false,
                         canLoadMore = page.size > requestedCount,
