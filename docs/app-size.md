@@ -1,5 +1,8 @@
 # Release app size investigation (#30)
 
+> Historical note: this document records the per-ABI configuration from #30. The build now produces
+> a universal APK; see `README.md` for current outputs. The measurements below are retained for comparison.
+
 ## Baseline findings
 
 Measurements were made with JDK 17 and the release build before the ABI-split change:
@@ -19,10 +22,10 @@ The pre-change universal APK contained all four OpenCV ABIs. Its largest contrib
 
 ## Changes
 
-- `app/build.gradle.kts` now creates per-ABI release and debug APKs for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`. No ABI support was removed, and no universal APK is produced.
+- At the time of this investigation, `app/build.gradle.kts` created per-ABI release and debug APKs for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`. No ABI support was removed, and no universal APK was produced.
 - App Bundle ABI splitting is enabled for Play delivery. Language splitting remains disabled because the in-app language switcher requires every language.
-- The Makefile's `ABI` variable selects the debug APK to install and defaults to `arm64-v8a`.
-- Each split retains its ABI's OpenCV, C++ runtime, and EXIF image-processing libraries; camera, storage, and matching code is unchanged.
+- At the time of this investigation, the Makefile's `ABI` variable selected the debug APK to install and defaulted to `arm64-v8a`.
+- Each split retained its ABI's OpenCV, C++ runtime, and EXIF image-processing libraries; camera, storage, and matching code was unchanged.
 
 ## Result
 
@@ -44,3 +47,25 @@ The largest APK is **55.4% smaller** than the previous 146.84 MB artifact and **
 - The arm64 debug split installed successfully with `make ABI=arm64-v8a install`.
 - All 27 existing instrumentation tests passed on the `test_device` arm64 emulator, including image storage and OpenCV matching tests.
 - Camera hardware capture was not manually exercised; no camera source code was changed.
+
+## Universal APK update
+
+The APK split configuration was removed after this investigation. A clean build on 2026-12-28 produced:
+
+| Artifact | Size |
+| --- | ---: |
+| `app-release.apk` | 150,066,124 bytes (150.07 MB) |
+| `app-debug.apk` | 162,073,548 bytes (162.07 MB) |
+| `app-release.aab` | 79,931,747 bytes (79.93 MB) |
+
+The universal APK contains `lib/` entries for all four ABIs. The release APK retains the release signing
+certificate, and its output metadata contains one `SINGLE` artifact. The AAB retains ABI-specific
+native-library entries for Play delivery.
+
+The universal release APK is larger than the largest per-ABI APK in the table above, but it eliminates
+the need to select a different APK for each device. The AAB remains the optimized Play distribution
+artifact.
+
+Verification for this change: clean `assembleDebug`, `assembleRelease`, and `bundleRelease` succeeded;
+`make validate` succeeded (unit tests and lint). The universal debug APK was installed with `make install`
+on the `test_device` arm64 emulator, and all 37 instrumentation tests passed.

@@ -82,16 +82,8 @@ android {
         compose = true
     }
 
-    // Deliver only the native libraries needed by each device. Keep every ABI
-    // supported by the current OpenCV dependency and emulator tests.
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-            isUniversalApk = false
-        }
-    }
+    // Build one universal APK containing every supported native ABI. Play AAB
+    // delivery below still uses ABI splits to optimize downloads from Play.
 
     bundle {
         abi {

@@ -5,6 +5,9 @@
 ### Added
 - Preserve coins, photos, visual-match data, and settings through user-selected backup export and confirmed restore after reinstall (#42).
 
+### Changed
+- Replace per-ABI APK splits with one universal APK containing all supported ABIs; retain ABI splitting for Play App Bundles.
+
 ## [1.2.0] - 2026-12-28
 
 ### Added
