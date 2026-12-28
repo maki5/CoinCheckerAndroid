@@ -1,0 +1,12 @@
+# Changelog
+
+## [1.1.0] - 2026-12-28
+
+### Added
+- Add tap-to-focus with visual feedback and flash/torch controls to camera capture (#26).
+- Add a persisted, validated similarity-threshold setting for matching and duplicate review (#24).
+- Add a complete Romanian translation and an in-app language selector (#28).
+
+### Changed
+- Remove the redundant Add Coin button from the collection screen; the bottom navigation remains available (#28).
+- Package native libraries per ABI and enable App Bundle ABI splitting. The largest release APK is now 65.56 MB instead of 146.84 MB, while all four existing ABIs remain supported (#30).

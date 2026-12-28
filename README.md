@@ -8,6 +8,10 @@ An Android app for building a local coin collection from photos and optional not
 - Store coin photos and optional notes locally.
 - Browse saved coin photos and notes.
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
 ## Development
 
 The implementation roadmap is tracked in GitHub issues. The app uses native Android development with Kotlin and Jetpack Compose.

@@ -28,11 +28,11 @@ The pre-change universal APK contained all four OpenCV ABIs. Its largest contrib
 
 | Artifact | Size |
 | --- | ---: |
-| `app-armeabi-v7a-release.apk` | 24,956,465 bytes (24.96 MB) |
-| `app-arm64-v8a-release.apk` | 33,208,953 bytes (33.21 MB) |
-| `app-x86-release.apk` | 51,454,693 bytes (51.45 MB) |
-| `app-x86_64-release.apk` | 65,558,389 bytes (65.56 MB) |
-| `app-release.aab` | 79,845,180 bytes (79.85 MB) |
+| `app-armeabi-v7a-release.apk` | 24,956,469 bytes (24.96 MB) |
+| `app-arm64-v8a-release.apk` | 33,208,957 bytes (33.21 MB) |
+| `app-x86-release.apk` | 51,454,697 bytes (51.45 MB) |
+| `app-x86_64-release.apk` | 65,558,393 bytes (65.56 MB) |
+| `app-release.aab` | 79,845,174 bytes (79.85 MB) |
 
 The largest APK is **55.4% smaller** than the previous 146.84 MB artifact and **56.3% smaller** than the 150.00 MB pre-change rebuild. Every split is below the previous artifact size.
 
