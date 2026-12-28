@@ -122,6 +122,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.core)
+    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
     // AndroidX Test requires tracing 1.1.0; keep the app runtime version aligned.
     implementation(libs.androidx.tracing)
